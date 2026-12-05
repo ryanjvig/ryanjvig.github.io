@@ -24,18 +24,41 @@
 <body>
 <main>
   <img src="icon.png" alt="">
-  <h1>A Tetranum puzzle</h1>
+  <h1 id="title">A Tetranum puzzle</h1>
   <div class="tiles" id="tiles" hidden></div>
-  <p>Make 24 from these four numbers with + − × ÷.</p>
+  <p id="about">Make 24 from these four numbers with + − × ÷.</p>
   <p>Open this link on an iPhone that has Tetranum installed to play it.</p>
 </main>
 <script>
-  // Show the four numbers from ?n=8-3-8-3, if they look right.
-  const parts = (new URLSearchParams(location.search).get("n") || "").split("-");
-  if (parts.length === 4 && parts.every(p => /^\d+$/.test(p) && +p >= 1 && +p <= 13)) {
-    const tiles = document.getElementById("tiles");
-    for (const p of parts) { const s = document.createElement("span"); s.textContent = p; tiles.append(s); }
-    tiles.hidden = false;
+  const query = new URLSearchParams(location.search);
+  const isPuzzle = text => {
+    const parts = text.split("-");
+    return parts.length === 4 && parts.every(p => /^\d+$/.test(p) && +p >= 1 && +p <= 13);
+  };
+  const challenge = query.get("c");
+  if (challenge !== null) {
+    // A challenge: ?c=8-3-8-3.1-2-3-4, with the sender's score as s (solved) and t (tenths of a second).
+    const puzzles = challenge.split(".");
+    if (puzzles.length >= 1 && puzzles.length <= 50 && puzzles.every(isPuzzle)) {
+      const count = puzzles.length;
+      document.getElementById("title").textContent = "A Tetranum challenge";
+      let about = `${count} ${count === 1 ? "puzzle" : "puzzles"}: make 24 from each with + − × ÷, as fast as you can.`;
+      const solved = query.get("s"), tenths = query.get("t");
+      if (/^\d+$/.test(solved || "") && /^\d+$/.test(tenths || "")) {
+        const score = (200 * +solved - +tenths) / 10;
+        about += ` Score to beat: ${score.toFixed(1).replace("-", "−")}.`;
+      }
+      document.getElementById("about").textContent = about;
+      document.title = "A Tetranum challenge";
+    }
+  } else {
+    // A single puzzle: show its four numbers from ?n=8-3-8-3.
+    const numbers = query.get("n") || "";
+    if (isPuzzle(numbers)) {
+      const tiles = document.getElementById("tiles");
+      for (const p of numbers.split("-")) { const s = document.createElement("span"); s.textContent = p; tiles.append(s); }
+      tiles.hidden = false;
+    }
   }
 </script>
 </body>
