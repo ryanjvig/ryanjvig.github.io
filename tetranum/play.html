@@ -38,8 +38,9 @@
   const challenge = query.get("c");
   if (challenge !== null) {
     // A challenge: ?c=8-3-8-3.1-2-3-4, with the sender's score as s (solved) and t (tenths of a second).
+    // (p, each puzzle's result, is only for the app.)
     const puzzles = challenge.split(".");
-    if (puzzles.length >= 1 && puzzles.length <= 50 && puzzles.every(isPuzzle)) {
+    if (puzzles.length >= 1 && puzzles.length <= 100 && puzzles.every(isPuzzle)) {
       const count = puzzles.length;
       document.getElementById("title").textContent = "A Tetranum challenge";
       let about = `${count} ${count === 1 ? "puzzle" : "puzzles"}: make 24 from each with + − × ÷, as fast as you can.`;
