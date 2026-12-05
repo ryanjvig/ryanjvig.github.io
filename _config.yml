@@ -1,0 +1,2 @@
+# Publish the dot-folder that holds apple-app-site-association (Tetranum links).
+include: [".well-known"]

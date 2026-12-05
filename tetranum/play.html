@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Tetranum puzzle</title>
+<meta property="og:title" content="A Tetranum puzzle">
+<meta property="og:description" content="Make 24 from four numbers with + − × ÷.">
+<meta property="og:image" content="https://ryanjvig.github.io/tetranum/icon.png">
+<link rel="icon" href="icon.png">
+<style>
+  :root { color-scheme: light dark; --accent: #4f46e5; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+         font-family: ui-rounded, -apple-system, system-ui, sans-serif;
+         background: Canvas; color: CanvasText; text-align: center; }
+  main { padding: 32px; max-width: 360px; }
+  img { width: 96px; height: 96px; border-radius: 22px; }
+  .tiles { display: grid; grid-template-columns: repeat(2, 72px); gap: 12px; justify-content: center; margin: 24px 0; }
+  .tiles span { display: grid; place-items: center; height: 72px; border-radius: 16px;
+                background: var(--accent); color: white; font-size: 32px; font-weight: 800; }
+  p { line-height: 1.45; opacity: .8; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icon.png" alt="">
+  <h1>A Tetranum puzzle</h1>
+  <div class="tiles" id="tiles" hidden></div>
+  <p>Make 24 from these four numbers with + − × ÷.</p>
+  <p>Open this link on an iPhone that has Tetranum installed to play it.</p>
+</main>
+<script>
+  // Show the four numbers from ?n=8-3-8-3, if they look right.
+  const parts = (new URLSearchParams(location.search).get("n") || "").split("-");
+  if (parts.length === 4 && parts.every(p => /^\d+$/.test(p) && +p >= 1 && +p <= 13)) {
+    const tiles = document.getElementById("tiles");
+    for (const p of parts) { const s = document.createElement("span"); s.textContent = p; tiles.append(s); }
+    tiles.hidden = false;
+  }
+</script>
+</body>
+</html>

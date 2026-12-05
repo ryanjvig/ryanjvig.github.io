@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["6HH2B9X79G.com.ryanjvig.tetranum"],
+        "components": [
+          { "/": "/tetranum/play*", "comment": "A shared Tetranum puzzle: /tetranum/play?n=8-3-8-3" }
+        ]
+      }
+    ]
+  }
+}
