@@ -1,0 +1,22 @@
+{
+  "name": "newton-fractal-visualizer",
+  "private": true,
+  "description": "Build and test tooling for the Newton fractal visualizer. The rest of the site has no build step.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build": "esbuild newtonfractal/src/app.ts --bundle --minify --format=esm --target=es2022 --outfile=newtonfractal/dist/app.js --legal-comments=none '--banner:js=/* Newton fractal visualizer. (C) 2023-2026 Ryan Vig, (C) 2012, 2018 Christian Stigen Larsen. Apache License 2.0. Built from newtonfractal/src. */'"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

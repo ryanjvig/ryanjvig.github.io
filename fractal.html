@@ -1,531 +1,183 @@
-<!doctype html>
+<!DOCTYPE html>
+<!--
+  Newton fractal visualizer.
+  Based on Christian Stigen Larsen's Mandelbrot set visualizer: https://github.com/cslarsen/mandelbrot-js
+
+  Copyright (C) 2023-2026 Ryan Vig
+  Copyright (C) 2012 Christian Stigen Larsen
+
+  Licensed under the Apache License, Version 2.0 (the "License"); you may
+  not use this file except in compliance with the License.  You may
+  obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+  implied.  See the License for the specific language governing
+  permissions and limitations under the License.
+-->
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
-    <title>Newton Fractals</title>
-    <!--
-     Newton fractal generator, in HTML5 canvas and javascript.
-     Link to repository: https://gitlab.eecs.umich.edu/logm/fa23/newton-method-23/newton-method
-     Link to original work this is based on (Mandelbrot set visualizer): https://github.com/cslarsen/mandelbrot-js
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Newton Fractals</title>
+  <meta name="description" content="Explore Newton's-method fractals in the browser: type any function of z, then pan and zoom.">
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="newtonfractal/css/fractal.css">
+  <script type="module" src="newtonfractal/dist/app.js"></script>
+</head>
+<body class="visualizer">
+  <main id="stage">
+    <canvas id="canvas" tabindex="0" role="application" aria-label="Fractal image. Arrow keys move, plus and minus zoom."></canvas>
+    <canvas id="markers" aria-hidden="true"></canvas>
+    <div id="selection" hidden></div>
+    <div class="zoom">
+      <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+      <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+      <button type="button" id="zoomReset" aria-label="Reset view" title="Reset view"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></button>
+      <button type="button" id="undo" aria-label="Undo" title="Undo" aria-disabled="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button type="button" id="redo" aria-label="Redo" title="Redo" aria-disabled="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    </div>
+  </main>
 
-     Copyright (C) 2023 Ryan Vig
-     Copyright (C) 2012 Christian Stigen Larsen
+  <section id="panel" aria-label="Settings">
+    <div id="panelHeader">
+      <p class="crumb"><a href="index.html">ryanjvig</a> / <a href="fractalusage.html">guide</a></p>
+      <button type="button" id="panelToggle" aria-expanded="false" aria-controls="settings">Settings</button>
+    </div>
+    <h1>Newton Fractals</h1>
 
-     Licensed under the Apache License, Version 2.0 (the "License"); you may
-     not use this file except in compliance with the License.  You may
-     obtain a copy of the License at
-
-         http://www.apache.org/licenses/LICENSE-2.0
-
-     Unless required by applicable law or agreed to in writing, software
-     distributed under the License is distributed on an "AS IS" BASIS,
-     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-     implied.  See the License for the specific language governing
-     permissions and limitations under the License.
-     -->
-    <style type="text/css">
-      body {
-        background-color: black;
-        padding: 0px;
-        margin: 0px;
-        font-size: 10pt;
-        text-shadow: 0px 1px 0px rgb(40, 40, 40);
-      }
-
-      a {
-        color: #ccc;
-        text-decoration: none;
-      }
-      a:hover {
-        color: #ff3b03;
-      }
-
-      #bottom {
-        color: #ccc;
-      }
-      #bottom a:hover {
-        color: #ff3b03;
-      }
-
-      #canvasFractal {
-        background-color: black;
-        margin-right: auto;
-        padding-left: 0;
-        padding-right: 0;
-        margin-left: auto;
-        margin-right: auto;
-        display: block;
-      }
-
-      #canvasControls {
-        background-color: transparent;
-        position: absolute;
-        left: 0px;
-        top: 0px;
-        z-index: 5;
-        padding: 0px;
-        margin: 0px;
-        width: 100%;
-        height: 100%;
-      }
-
-      #description {
-        z-index: 10;
-        position: absolute;
-        background-color: rgba(30, 30, 30, 0.6);
-        font-family: sans-serif;
-        padding: 20px;
-        margin: 20px;
-        border: 2px solid rgba(20, 20, 20, 0.6);
-        color: #ccc;
-        text-shadow: 0px 1px 0px rgb(40, 40, 40);
-        width: 20%;
-
-        /* Make text non-selectable */
-        -moz-user-select: none;
-        -khtml-user-select: none;
-        -webkit-user-select: none;
-        -o-user-select: none;
-        user-select: none;
-      }
-
-      #description table {
-        color: #ccc;
-        width: 90%;
-      }
-
-      #description input {
-        color: #ccc;
-        outline: none;
-        background-color: rgba(48, 48, 48, 1.0);
-        border-width: 1px;
-        border-color: #444;
-        width: 65%;
-      }
-
-      #description select {
-        border: #444 1px solid;
-        color: #ccc;
-        outline: none;
-        background-color: #333;
-        appearance: none;
-        -webkit-appearance: none;
-        font-size: 10pt;
-        width: 60%;
-      }
-
-      .headerText {
-        color: #666;
-      }
-
-      #description .textInput {
-        text-align: right;
-        background-color: transparent;
-        border: #444 1px solid;
-        font-size: 10pt;
-        width: 50%;
-      }
-
-      hr {
-        border-color: #222;
-      }
-
-      #bottom {
-        display: block;
-      }
-
-      #optionReroll {
-        visibility: collapse;
-      }
-
-      #optionContrast {
-        visibility: collapse;
-      }
-
-      @media screen and (max-width: 600px) {
-      #description {
-        position: absolute;
-        width: 100%;
-        height: 51%;
-        left: 0px;
-        top: 0px;
-        padding: 0px;
-        margin: 0px;
-      }
-
-      #canvasFractal {
-        background-color: black;
-        position: absolute;
-        left: 0px;
-        top: 52%;
-        margin-right: auto;
-        padding-left: 0;
-        padding-right: 0;
-        margin-left: auto;
-        margin-right: auto;
-        display: block;
-      }
-
-      #canvasControls {
-        background-color: transparent;
-        position: absolute;
-        left: 0px;
-        top: 52%;
-        z-index: 5;
-        padding: 0px;
-        margin: 0px;
-        width: 100%;
-        height: 100%;
-      }
-
-      #bottom {
-        display: none;
-      }
-
-      #settingsFormMobile {
-        display: block;
-      }
-
-      #toggleAppearance {
-        display: none;
-      }
-
-      #optionColor {
-        display: none;
-      }
-
-      #optionCenter {
-        display: none;
-      }
-
-      #optionWidth {
-        display: none;
-      }
-
-      #optionSquare {
-        display: none;
-      }
-
-      #optionReroll {
-        visibility: visible;
-      }
-
-      #optionContrast {
-        visibility: visible;
-      }
-
-      #togglePrecision {
-        display: none;
-      }
-
-      #optionIterations {
-        display: none;
-      }
-
-      #optionTolerance {
-        display: none;
-      }
-
-      #toggleAdvanced {
-        display: none;
-      }
-
-      #optionScalar {
-        display: none;
-      }
-
-      #optionOffset {
-        display: none;
-      }
-
-      #optionQuaternion {
-        display: none;
-      }
-
-      #optionDimension {
-        display: none;
-      }
-
-      #dimensionOutput {
-        display: none;
-      }
-
-      #optionDimensionPrecision {
-        display: none;
-      }
-    }
-    </style>
-  </head>
-  <body onload="focusOnSubmit();">
-    <div id="description">
-      <header>
-        <div style="text-align: center">
-          <div style="text-align: left; font-family: ui-monospace, Menlo, monospace; font-size: 9pt"><a href="index.html">← ryanjvig.github.io</a></div>
-          <hr />
-          <h1>Newton Fractals</h1>
-          <h2><a href="fractalusage.html">Usage Guide</a></h2>
-          <hr />
-        </div>
-      </header>
-
-      <form id="settingsForm" action="javascript:draw(getColorPicker());">
-        <table>
-          <tr>
-            <td>Rendering time</td>
-            <td><span id="renderTime">0.0</span> seconds</td>
-          </tr>
-          <tr>
-            <td>Speed</td>
-            <td>
-              <span id="renderSpeed">0.00</span> pixels /
-              <span id="renderSpeedUnit">second</span>
-            </td>
-          </tr>
-          <tr>
-            <td>Function</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="function"
-                value="z^3-1"
-                title="input function"
-              />
-            </td>
-          </tr>
-          <tr>
-            <td colspan="5">
-              <input type="button" id="toggleAppearance" value="Appearance Settings"></input>
-            </td>
-          </tr>
-          <tr id="optionColor" style="visibility: collapse">
-            <td>Color scheme</td>
-            <td colspan="5">
-              <select id="colorScheme" title="scheme">
-                <option value="pickColorColor">Color</option>
-                <option value="pickColorGrayscale">Grayscale</option>
-                <option value="pickColorBoundary">Boundary</option>
-                <option value="pickColorPureBoundary" title="mostly same as 'Boundary', but does not color all nonconverging points black">Pure Boundary</option>
-              </select>
-            </td>
-          </tr>
-          <tr id="optionContrast">
-            <td>Use fixed high contrast colors?</td>
-            <td>
-              <input
-                class="textInput"
-                size="4"
-                type="checkbox"
-                id="fixedColors"
-                title="Fixes high contrast colors for the first 19 roots found"
-                checked
-              />
-            </td>
-          </tr>
-          <tr id="optionCenter" style="visibility: collapse">
-            <td>Center Point (a+bi)</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="center"
-                value="0"
-                title="point image is centered at"
-              />
-            </td>
-          </tr>
-          <tr id="optionWidth" style="visibility: collapse">
-            <td>Width</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="width"
-                value="15"
-                title="length of real axis to show (height will be scaled to appropriate aspect raatio)"
-              />
-            </td>
-          </tr>
-          <tr id="optionSquare" style="visibility: collapse">
-            <td>Draw as square?</td>
-            <td>
-              <input
-                class="textInput"
-                size="4"
-                type="checkbox"
-                id="isSquare"
-                title="Check this to set a 1:1 aspect ratio"
-              />
-            </td>
-          </tr>
-          <tr id="optionReroll">
-            <td colspan="2">
-              <input type="button" id="rerollColors" value="Reroll Colors" />
-            </td>
-          </tr>
-          <tr>
-          <td colspan="5">
-            <input type="button" id="togglePrecision" value="Precision Settings" cursor="pointer"/>
-          </td>
-          </tr>
-          <tr id="optionIterations" style="visibility: collapse">
-            <td>Max iterations</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="steps"
-                value="50"
-                title="maximum iterations"
-              />
-            </td>
-          </tr>
-          <tr id="optionTolerance" style="visibility: collapse">
-            <td>Tolerance</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="precision"
-                value="5"
-                title="Convergence tolerance (integer n for 10^(-n), higher number is more precise)"
-              />
-            </td>
-          </tr>
-          <tr>
-            <td colspan="5">
-              <input type="button" id="toggleAdvanced" value="Advanced Options" cursor="pointer"/>
-            </td>
-          </tr>
-          <tr id="optionScalar" style="visibility: collapse">
-            <td>Generalized iteration scalar (a+bi)</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="scalar"
-                value="1"
-                title="May be any complex number (1 for 'true' Newton fractals)"
-              />
-            </td>
-          </tr>
-          <tr id="optionOffset" style="visibility: collapse">
-            <td title="Non-zero value will switch to 'nova mode' and create nova fractals (colored by divergence, rather than convergence)">Nova fractal iteration offset (c+di)</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="offset"
-                value="0"
-              />
-            </td>
-          </tr>
-          <tr id="optionQuaternion" style="visibility: collapse">
-            <td title="Alters plane to be a 2D slice of 4D space with these 2 dimensions fixed (function itself is unchanged)">Fixed quaternion values (cj+dk)</td>
-            <td>&nbsp;</td>
-            <td>c:</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="quaternionC"
-                value="0"
-                title="(fixed 'c' in a+bi+cj+dk)"
-              />
-            </td>
-            <td>d:</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="quaternionD"
-                value="0"
-                title="(fixed 'd' in a+bi+cj+dk)"
-              />
-            </td>
-          </tr>
-          <tr id="optionDimension" style="visibility: collapse">
-            <td colspan="6">
-              <input type="button" id="calcDimension" value="Compute Fractal Dimension" />
-            </td>
-          </tr>
-          <tr id="dimensionOutput" style="visibility: collapse">
-            <td>
-              Fractal dimension
-            </td>
-            <td>
-              <input
-                class="textInput"
-                size="4"
-                type="text"
-                id="fractalDimension"
-                title="Fractal dimension of current image (estimated using box counting, restrict to boundary region for best estimate)"
-                readonly
-              />
-            </td>
-          </tr>
-          <tr id="optionDimensionPrecision" style="visibility: collapse">
-            <td>Box counting precision (integer)</td>
-            <td>
-              <input
-                class="textInput"
-                size="6"
-                type="text"
-                id="gridScale"
-                title="Number of boxes-wide to go when box counting (increase for more precise fractal dimension estimte)"
-                value="100"
-              />
-            </td>
-          </tr>
-          <tr>
-            <td colspan="2">
-              <input type="submit" id="submitButton" value="Draw" />
-            </td>
-          </tr>
-          <tr>
-            <td colspan="2">
-              <input type="reset" id="resetButton" value="Reset" />
-            </td>
-          </tr>
-          <tr>
-            <td colspan="2">
-              <input type="button" id="savePNG" value="Save as PNG" />
-            </td>
-          </tr>
-        </table>
-      </form>
-
-      <div id="bottom">
-        <small>
-          Inspired by <a href="https://github.com/cslarsen/mandelbrot-js">Christian Stigen Larsen's Mandelbrot Set visualizer</a>
-          <br />
-          &nbsp;<br />
-          Shift+Space to toggle options menu view.<br />
-          Click or Click+Drag to zoom in, Shift+Click to zoom out.<br />
-          You can change the settings above and hit <i>Draw</i> to render anew.
-        </small>
+    <form id="settings" novalidate>
+      <div class="field function">
+        <label for="function">f(z) =</label>
+        <input type="text" id="function" value="z^3-1" aria-describedby="functionError" enterkeyhint="go" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+        <p class="error" id="functionError"></p>
       </div>
-    </div>
+      <!-- without a submit button, browsers ignore Enter in a form with several fields -->
+      <button type="submit" hidden>Draw</button>
+      <p id="status">Loading…</p>
+      <p id="announcement" class="visually-hidden" role="status"></p>
+      <noscript><p class="error">The visualizer needs JavaScript.</p></noscript>
 
-    <div id="canvasContainer">
-      <canvas id="canvasFractal" width="0" height="0"> </canvas>
-      <canvas id="canvasControls" width="0" height="0"> </canvas>
-    </div>
-    <script type="text/javascript" src="newtonfractal/imports/math.js"></script>
-    <script type="text/javascript" src="newtonfractal/src/complex.js"></script>
-    <script type="text/javascript" src="newtonfractal/src/quaternion.js"></script>
-    <script type="text/javascript" src="newtonfractal/src/operation.js"></script>
-    <script type="text/javascript" src="newtonfractal/src/fractal_dimension.js"></script>
-    <script type="text/javascript" src="newtonfractal/src/fractal.js"></script>
-  </body>
+      <div class="more-settings">
+        <details open>
+          <summary>Examples</summary>
+          <div id="gallery"></div>
+        </details>
+
+        <details open>
+          <summary>Appearance</summary>
+          <div class="field">
+            <label for="colorScheme">Color scheme</label>
+            <select id="colorScheme">
+              <option value="color">Color by root</option>
+              <option value="grayscale">Grayscale by speed</option>
+              <option value="boundary">Boundary</option>
+              <option value="pureBoundary">Boundary only, ignoring unconverged points</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="palette">Root colors</label>
+            <select id="palette">
+              <option value="contrast">High contrast</option>
+              <option value="safe">Color-blind safe</option>
+              <option value="pastel">Pastel</option>
+              <option value="spectrum">Spectrum</option>
+              <option value="random">Random</option>
+            </select>
+          </div>
+          <button type="button" class="button secondary" id="newColors">New random colors</button>
+          <label class="check"><input type="checkbox" id="smooth"> Smooth shading</label>
+          <label class="check"><input type="checkbox" id="markRoots"> Mark roots</label>
+          <div class="field">
+            <label for="center">Center</label>
+            <input type="text" id="center" value="0" aria-describedby="centerHint centerError" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <p class="hint" id="centerHint">A complex number, such as -1+2i</p>
+            <p class="error" id="centerError"></p>
+          </div>
+          <div class="field">
+            <label for="width">Width</label>
+            <input type="text" id="width" value="15" aria-describedby="widthHint widthError" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <p class="hint" id="widthHint">Length of the real axis shown</p>
+            <p class="error" id="widthError"></p>
+          </div>
+          <label class="check"><input type="checkbox" id="isSquare"> Square image</label>
+        </details>
+
+        <details>
+          <summary>Precision</summary>
+          <div class="field">
+            <label for="iterations">Max iterations</label>
+            <input type="text" id="iterations" value="50" aria-describedby="iterationsHint iterationsError" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <p class="hint" id="iterationsHint">1 to 10000</p>
+            <p class="error" id="iterationsError"></p>
+          </div>
+          <div class="field">
+            <label for="tolerance">Tolerance</label>
+            <input type="text" id="tolerance" value="5" aria-describedby="toleranceHint toleranceError" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <p class="hint" id="toleranceHint">n for 10<sup>−n</sup>, from 1 to 14</p>
+            <p class="error" id="toleranceError"></p>
+          </div>
+        </details>
+
+        <details>
+          <summary>Advanced</summary>
+          <div class="field">
+            <label for="scalar">Step scalar a</label>
+            <input type="text" id="scalar" value="1" aria-describedby="scalarHint scalarError" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <p class="hint" id="scalarHint">z − a·f(z)/f′(z). Use 1 for Newton’s method</p>
+            <p class="error" id="scalarError"></p>
+          </div>
+          <div class="field">
+            <label for="offset">Nova offset c</label>
+            <input type="text" id="offset" value="0" aria-describedby="offsetHint offsetError" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <p class="hint" id="offsetHint">Added at each step. 0 turns Nova off</p>
+            <p class="error" id="offsetError"></p>
+          </div>
+          <div class="field">
+            <label for="novaColoring">Color Nova by</label>
+            <select id="novaColoring">
+              <option value="convergence">Convergence</option>
+              <option value="escape">Escape: |f(z)| &gt; 10ⁿ, n from Tolerance</option>
+            </select>
+          </div>
+          <fieldset>
+            <legend>Quaternion plane a+bi+cj+dk</legend>
+          <div class="field">
+            <label for="quaternionC">c</label>
+            <input type="text" id="quaternionC" value="0" aria-describedby="quaternionCError" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <p class="error" id="quaternionCError"></p>
+          </div>
+          <div class="field">
+            <label for="quaternionD">d</label>
+            <input type="text" id="quaternionD" value="0" aria-describedby="quaternionDError" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+            <p class="error" id="quaternionDError"></p>
+          </div>
+          </fieldset>
+          <div class="field">
+            <button type="button" class="button secondary" id="calcDimension" disabled>Estimate fractal dimension</button>
+            <output id="dimension"></output>
+          </div>
+        </details>
+
+        <div class="actions">
+          <button type="button" class="button" id="copyLink">Copy link</button>
+          <button type="button" class="button secondary" id="savePNG">Save PNG</button>
+          <button type="button" class="button secondary" id="saveLarge" title="4096 pixels on the longer side">Save large PNG</button>
+          <button type="button" class="button secondary" id="resetButton">Reset all</button>
+        </div>
+
+        <p class="help for-mouse">Drag to move, scroll to zoom. Double-click zooms in, Shift+drag zooms to a box, and Shift+Space toggles these settings.</p>
+        <p class="help for-touch">Drag to move, pinch to zoom, double-tap to zoom in.</p>
+        <p class="help">Inspired by <a href="https://github.com/cslarsen/mandelbrot-js">Christian Stigen Larsen’s Mandelbrot set visualizer</a>.</p>
+      </div>
+    </form>
+  </section>
+</body>
 </html>

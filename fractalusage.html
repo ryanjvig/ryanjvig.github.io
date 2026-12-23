@@ -4,12 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Newton Fractals · Usage Guide</title>
-  <meta name="description" content="How to use the Newton fractal visualizer: every setting and feature explained.">
+  <meta name="description" content="How to use the Newton fractal visualizer: controls, function syntax, every setting, and the math behind the pictures.">
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="newtonfractal/css/guide.css">
 </head>
 <body>
   <header class="site-header">
@@ -26,63 +27,168 @@
   <main class="wrap">
     <article class="page">
       <header class="page-head">
-        <p class="crumb"><a href="index.html">ryanjvig</a> / newton fractals</p>
-        <h1>Web-based Newton fractals</h1>
-        <p><a href="fractal.html">Open the visualizer →</a></p>
+        <p class="crumb"><a href="index.html">ryanjvig</a> / <a href="fractal.html">newton fractals</a></p>
+        <h1>Newton fractals: usage guide</h1>
+        <p>Type a function, get its fractal, and explore it.</p>
+        <p class="actions"><a class="button" href="fractal.html">Open the visualizer</a></p>
       </header>
-      <div class="prose usage">
-<p>The <a href="fractal.html">Newton fractal visualizer</a> uses Newton’s Method in the complex plane to generate Newton fractals. Many options are available to the user to explore different functions and formatting styles.</p>
-<h2>Example</h2>
-<p><img src="assets/img/fractal-example.webp" alt="Example Newton fractal rendered by the visualizer" width="720" height="720"></p>
-<h2>Usage Guide</h2>
-<p>Visit <a href="https://ryanjvig.github.io/fractal.html">https://ryanjvig.github.io/fractal.html</a> to view the visualizer. Below are descriptions of each setting and feature the user may specify when working with this program. Currently, the mobile version of the page limits the features available for ease of use, so many features are currently only accessible from the desktop version or a sufficiently large mobile device. All features are available on the desktop version, and features available in the mobile version are noted below.</p>
-<h2>Function (Available on Mobile)</h2>
-<p>Specifies the function to use for the fractal. &quot;z&quot; must be used as the function variable. Must be parsable by mathjs&#39;s expression parser. May only contain polynomials and limited transcendentals (e^z, sin(z), cos(z), sinh(z), cosh(z)), all of which must be isolated as terms (besides their coefficient). Coefficients of terms can be any complex number. Exponent values that are not positive integers currently have limited support and may not function as intended.</p>
-<h2>Appearance Settings</h2>
-<p>Click this button to show/hide the appearance settings menu. Settings involve the way the canvas is colored, what part of the plane the canvas includes, and what aspect ratio the canvas uses.</p>
-<h3>Color scheme</h3>
-<p>Specifies the coloring method to use for the generated fractal. &quot;Grayscale&quot; will generate a fractal shaded by the iterations required to converge. &quot;Color&quot; will also shade by the iterations required to converge, but will also color each point that converges by the root it converges to. All root colors are (pseudo)randomly generated. Default value is &quot;Color&quot;.</p>
-<h3>Fixed high contrast colors (Available on Mobile)</h3>
-<p>Check this box to ensure the first 19 roots found use high contrast colors when using the &quot;Color&quot; color scheme. High contrast colors used are Kelly&#39;s 22 colors of maximum contrast, excluding black, white, and gray (More can be found on this topic here: <a href="https://eleanormaclure.files.wordpress.com/2011/03/colour-coding.pdf">https://eleanormaclure.files.wordpress.com/2011/03/colour-coding.pdf</a>). Uncheck this box to use all randomly generated colors instead. Checked by default.</p>
-<h3>Center point</h3>
-<p>Specifies the point in the complex plane that the generated image is centered around.</p>
-<h3>Width</h3>
-<p>Specifies the interval to use for the real axis ([-width/2, +width/2]). For example, the default width of 15 will generate an image with the real range [-7.5, 7.5]. The length of the imaginary axis will be scaled appropriately based on the current aspect ratio of the image.</p>
-<h3>Draw as square</h3>
-<p>Check this box to fix a 1:1 aspect ratio (equal height and width) for the generated image.</p>
-<h3>Reroll Colors button (Available on Mobile)</h3>
-<p>Click this button to redraw a colored fractal image with a new set of randomly generated root colors.</p>
-<h2>Precision Settings</h2>
-<p>Click this button to show/hide the precision settings menu. Allows specification of maximum iterations for the program to allow and the convergence tolerance value to use.</p>
-<h3>Max iterations</h3>
-<p>Specifies the maximum number of iterations the program may use at each point. If a point does not converge by the maximum number of iterations, it will be colored black. If a point does converge before the maximum number of iterations, it will be shaded by the ration between the number of iterations required to converge and the maximum number of iterations.</p>
-<h3>Tolerance</h3>
-<p>Specifies the convergence tolerance of Newton&#39;s method. Must be an integer n, and Newton&#39;s method will have a resulting convergence tolerance of 10^(-n). When generating Nova fractals, the sign of this integer will be flipped behind-the-scenes and used as the escape radius parameter for divergence.</p>
-<h2>Advanced Options</h2>
-<p>Click this button to show/hide the advanced options menu. Options include certain generalizations of Newton&#39;s method (which may fundamentally change how the picture is drawn/computed) and computing an estimated fractal dimension of the generated image using box countting.</p>
-<h3>Generalized iteration scalar</h3>
-<p>Specifies a complex-valued constant to scale the difference term of each iteration by. Specifically, specifies the constant &quot;a&quot; for our iteration equation</p>
-<p>  z_{n+1} = z_n - a(f(z_n) / f&#39;(z_n)).</p>
-<h3>Nova fractal iteration offset</h3>
-<p>Specifies the offset to use when generating &quot;Nova&quot; fractals. If set to a nonzero value, the program will generate a Nova fractal, which follows the above iteration with the addition of a constant &quot;c&quot; at each step, giving us the iteration</p>
-<p>z_{n+1} = z_n - a(f(z_n) / f&#39;(z_n)) + c.</p>
-<p>When generating Nova fractals, the program will look to color points that diverge rather than points that converge. The sign on the &quot;precision&quot; parameter (detailed below) will be flipped, with the resulting precision value being used as our escape radius that determines our divergence criteria.</p>
-<h3>Fixed quaternion projection</h3>
-<p>Specifies fixed quaternion coefficients that transforms the complex plane into a 2-dimensional cross section of the 4-dimension space the quaternions inhabit. Specifically, this specifies the coefficients &quot;c&quot; and &quot;d&quot; to hold fixed for quaternions in our plane, where quaternions are of the form</p>
-<p>a + bi + cj + dk.</p>
-<p>This will result in the use of quaternion arithmetic to calculate the resulting fractal, and is thus likely to be somewhat slower to generate.</p>
-<h3>Compute Fractal Dimension button</h3>
-<p>Click this button to compute an estimate of the current image&#39;s fractal dimension. The fractal dimension is estimated using box-counting. It&#39;s recommended to position the image entirely in the boundary region for the best estimate, as the Newton&#39;s fractal itself lies in the boundary set of Newton&#39;s method on the complex plane. Read more about box-counting dimension here: <a href="https://en.wikipedia.org/wiki/Minkowski%E2%80%93Bouligand_dimension">https://en.wikipedia.org/wiki/Minkowski%E2%80%93Bouligand_dimension</a></p>
-<h3>Box counting precision</h3>
-<p>Speficies how many boxes should be used to cover the width of the images (inversely related to the side length of each box). Must be a positive integer. The higher this number is, the more precise the estimate will be. Be careful to not increase this value too much (should be kept &lt;1000), as the computation required for the box-counting estimate increases quadratically with this option.</p>
-<h3>Draw button (Available on Mobile)</h3>
-<p>Click this button to render the Newton fractal.</p>
-<h3>Reset button (Available on Mobile)</h3>
-<p>Click this button to reset settings and the current image to default values.</p>
-<h3>Save as PNG button (Available on Mobile)</h3>
-<p>Click this button to download the current image as a local file. The file will be saved as &quot;fractal.png&quot;.</p>
-<h2>Disclaimer</h2>
-<p>There is seemingly very little literature available on Nova fractals and 2D projections of Newton fractals using fixed quaternion values. Implementations of these features were made with our best available understanding of this material, but may not be entirely accurate. Improved expression parsing and computation of transcendentals and non-positive integer powers is a future goal of this project, and a recognized limitation of this program in its current state. Thanks for taking a look!</p>
+      <div class="prose guide">
+        <nav aria-label="On this page">
+          <a href="#start">Quick start</a>
+          <a href="#examples">Examples</a>
+          <a href="#controls">Controls</a>
+          <a href="#functions">Writing functions</a>
+          <a href="#settings">Settings</a>
+          <a href="#sharing">Sharing and saving</a>
+          <a href="#math">The math</a>
+          <a href="#troubleshooting">Troubleshooting</a>
+        </nav>
+
+        <h2 id="start">Quick start</h2>
+        <ol>
+          <li>Type a function of <code>z</code>, such as <code>z^5-1</code>. The picture updates shortly after you stop typing, or right away when you press Enter.</li>
+          <li>Drag to move around, and scroll or pinch to zoom in on a boundary.</li>
+          <li>Open the settings to change colors, precision and more. On a phone, tap <b>Settings</b>, or swipe up on the handle at the top of the sheet.</li>
+          <li>Press <b>Copy link</b> to share what you see.</li>
+        </ol>
+        <p>Each point of the picture is a starting guess for Newton’s method. Its color shows which root the guess ends up at, and darker shades took more steps to get there. Black points never settled.</p>
+
+        <h2 id="examples">Examples</h2>
+        <p>Select one to open it. The visualizer has more under <b>Examples</b> in its settings.</p>
+        <ul class="examples">
+          <li>
+            <a href="fractal.html#f=z%5E5-1&amp;w=3"><img src="assets/img/guide/five-petals.webp" alt="" width="480" height="320" loading="lazy"><code>z^5-1</code></a>
+            <p>Five roots, five colors. Every petal repeats the whole pattern.</p>
+          </li>
+          <li>
+            <a href="fractal.html#f=z%5E3-2z%2B2&amp;w=5"><img src="assets/img/guide/black-islands.webp" alt="" width="480" height="320" loading="lazy"><code>z^3-2z+2</code></a>
+            <p>In the black areas, Newton’s method cycles between 0 and 1 forever.</p>
+          </li>
+          <li>
+            <a href="fractal.html#f=sin%28z%5E2%29-1&amp;w=6"><img src="assets/img/guide/sine-squared.webp" alt="" width="480" height="320" loading="lazy"><code>sin(z^2)-1</code></a>
+            <p>Endlessly many roots, most of them outside the picture.</p>
+          </li>
+          <li>
+            <a href="fractal.html#f=z%5E4-1&amp;w=3&amp;a=1.7"><img src="assets/img/guide/overshoot.webp" alt="" width="480" height="320" loading="lazy"><code>z^4-1, a = 1.7</code></a>
+            <p>Steps 1.7 times as long as Newton’s, which tears up the boundaries.</p>
+          </li>
+          <li>
+            <a href="fractal.html#f=%28z%5E3-1%29%2F%28z%5E3%2B1%29&amp;w=4"><img src="assets/img/guide/rational.webp" alt="" width="480" height="320" loading="lazy"><code>(z^3-1)/(z^3+1)</code></a>
+            <p>A quotient. Points in the black area run off to infinity.</p>
+          </li>
+          <li>
+            <a href="fractal.html#f=z%5E3-1&amp;w=4&amp;nova=0.5&amp;smooth=1"><img src="assets/img/guide/nova.webp" alt="" width="480" height="320" loading="lazy"><code>z^3-1, c = 0.5</code></a>
+            <p>A Nova fractal, with smooth shading.</p>
+          </li>
+        </ul>
+
+        <h2 id="controls">Controls</h2>
+        <table class="controls">
+          <thead><tr><th scope="col">To</th><th scope="col">Touch</th><th scope="col">Mouse</th><th scope="col">Keyboard</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Move</th><td data-label="Touch"><span>Drag</span></td><td data-label="Mouse"><span>Drag</span></td><td data-label="Keyboard"><span>Arrow keys</span></td></tr>
+            <tr><th scope="row">Zoom in</th><td data-label="Touch"><span>Spread two fingers, double-tap, or <kbd>+</kbd> button</span></td><td data-label="Mouse"><span>Scroll, double-click, or <kbd>+</kbd> button</span></td><td data-label="Keyboard"><span><kbd>+</kbd></span></td></tr>
+            <tr><th scope="row">Zoom out</th><td data-label="Touch"><span>Pinch, or <kbd>−</kbd> button</span></td><td data-label="Mouse"><span>Scroll, <kbd>Shift</kbd>+double-click, or <kbd>−</kbd> button</span></td><td data-label="Keyboard"><span><kbd>−</kbd></span></td></tr>
+            <tr><th scope="row">Zoom to a box</th><td data-label="Touch"><span>–</span></td><td data-label="Mouse"><span><kbd>Shift</kbd>+drag</span></td><td data-label="Keyboard"><span>–</span></td></tr>
+            <tr><th scope="row">Undo, redo</th><td data-label="Touch"><span>Arrow buttons</span></td><td data-label="Mouse"><span>Arrow buttons</span></td><td data-label="Keyboard"><span><kbd>Ctrl</kbd> or <kbd>⌘</kbd>+<kbd>Z</kbd>, add <kbd>Shift</kbd> to redo</span></td></tr>
+            <tr><th scope="row">Show or hide settings</th><td data-label="Touch"><span>Tap Settings, or swipe the sheet’s handle</span></td><td data-label="Mouse"><span>Settings button</span></td><td data-label="Keyboard"><span><kbd>Shift</kbd>+<kbd>Space</kbd></span></td></tr>
+          </tbody>
+        </table>
+        <p>The arrow, <kbd>+</kbd> and <kbd>−</kbd> keys work while the picture is selected: click it, or press <kbd>Tab</kbd> until it is outlined. The undo and settings shortcuts work anywhere except while you are typing in a field. The house button returns to the default view, centered on 0 and 15 wide. Undo covers settings as well as movement.</p>
+
+        <h2 id="functions">Writing functions</h2>
+        <p>Use <code>z</code> as the variable. Functions can be nested and combined freely.</p>
+        <table>
+          <thead><tr><th scope="col">You can use</th><th scope="col">For example</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Arithmetic and parentheses</th><td><code>(z^3-1)/(z+2)</code></td></tr>
+            <tr><th scope="row">Any power, including complex ones</th><td><code>z^2.5</code> <code>z^-2</code> <code>z^(1+i)</code> <code>2^z</code></td></tr>
+            <tr><th scope="row">Complex numbers</th><td><code>(1+2i)z^3-i</code></td></tr>
+            <tr><th scope="row">Constants</th><td><code>i</code> <code>e</code> <code>pi</code></td></tr>
+            <tr><th scope="row">Exponential, logarithm, root</th><td><code>exp(z)</code> <code>e^z</code> <code>log(z)</code> <code>ln(z)</code> <code>sqrt(z)</code></td></tr>
+            <tr><th scope="row">Trigonometric</th><td><code>sin(z)</code> <code>cos(z)</code> <code>tan(z)</code></td></tr>
+            <tr><th scope="row">Hyperbolic</th><td><code>sinh(z)</code> <code>cosh(z)</code> <code>tanh(z)</code></td></tr>
+          </tbody>
+        </table>
+        <ul>
+          <li>You can leave out multiplication signs: <code>2z</code>, <code>z sin(z)</code> and <code>(z+1)(z-1)</code> all work.</li>
+          <li>An omitted sign counts as an ordinary one, so <code>1/2z</code> is half of <code>z</code>, and <code>e^2z</code> is <code>e^2</code> times <code>z</code>. For the others, write <code>1/(2z)</code> and <code>e^(2z)</code>.</li>
+          <li>Put fractional powers in parentheses: <code>z^(1/2)</code> is a square root, but <code>z^1/2</code> is half of <code>z</code>.</li>
+          <li>Functions need parentheses: <code>sin(z)</code>, not <code>sin z</code>.</li>
+          <li><code>log</code> and <code>ln</code> are both the natural logarithm.</li>
+          <li><code>log</code>, <code>sqrt</code> and powers that aren’t whole numbers use the principal branch, which can leave a cut in the picture where the expression inside is a negative real number. For <code>log(z)</code>, that is everything left of 0.</li>
+          <li><code>abs</code>, <code>conj</code>, <code>re</code>, <code>im</code> and <code>arg</code> aren’t available, because they have no complex derivative and Newton’s method needs one.</li>
+        </ul>
+        <p>If something can’t be read, a message points to the problem and the last picture stays up.</p>
+
+        <h2 id="settings">Settings</h2>
+        <p>All settings are available on every screen size. Number fields accept expressions too, such as <code>1/3</code> or <code>sqrt(2)</code>.</p>
+
+        <h3>Appearance</h3>
+        <dl>
+          <dt>Color scheme</dt>
+          <dd><b>Color by root</b> gives each root its own color, shaded by the number of steps. <b>Grayscale by speed</b> shows only the steps. <b>Boundary</b> draws the edges between regions, along with points that never settled. <b>Boundary only</b> leaves those points out.</dd>
+          <dt>Root colors</dt>
+          <dd><b>High contrast</b> uses <a href="https://eleanormaclure.files.wordpress.com/2011/03/colour-coding.pdf">Kelly’s colors of maximum contrast</a>. <b>Color-blind safe</b> uses <a href="https://jfly.uni-koeln.de/color/">Okabe and Ito’s palette</a>. <b>Pastel</b> is softer, and <b>Spectrum</b> spreads hues evenly. Every fixed palette runs out eventually and continues with other hues. Color-blind safe has seven colors, so with more roots than that some may be hard to tell apart. <b>New random colors</b> picks a fresh random set.</dd>
+          <dt>Smooth shading</dt>
+          <dd>Blends the bands between step counts.</dd>
+          <dt>Mark roots</dt>
+          <dd>Rings each root found. Not available for quaternion planes or escape coloring.</dd>
+          <dt>Center and Width</dt>
+          <dd>The point in the middle of the picture, and the length of the real axis across it. They follow along as you move and zoom. The height depends on the shape of your screen.</dd>
+          <dt>Square image</dt>
+          <dd>Makes the picture as wide as it is tall.</dd>
+        </dl>
+
+        <h3>Precision</h3>
+        <dl>
+          <dt>Max iterations</dt>
+          <dd>How many steps a point gets before it is given up on and drawn black, from 1 to 10000. Shades are relative to this number, so raising it also brightens the picture.</dd>
+          <dt>Tolerance</dt>
+          <dd>A whole number <i>n</i> from 1 to 14. A point has settled once its steps are shorter than 10<sup>−<i>n</i></sup>.</dd>
+        </dl>
+
+        <h3>Advanced</h3>
+        <dl>
+          <dt>Step scalar <i>a</i></dt>
+          <dd>Multiplies every step. Newton’s method uses 1. Smaller values take cautious steps, and larger ones overshoot. Points settle at an ordinary root only if <i>a</i> is less than 1 away from 1, so 2, −1 and 1+i leave the whole picture black. Close to that limit, or close to 0, raise the iterations.</dd>
+          <dt>Nova offset <i>c</i></dt>
+          <dd>A number added at every step. Anything other than 0 gives a Nova fractal.</dd>
+          <dt>Color Nova by</dt>
+          <dd><b>Convergence</b> works as usual, except that points settle where the offset balances the step rather than at roots. <b>Escape</b> colors the points where |f(z)| grows past 10<sup><i>n</i></sup>, taking <i>n</i> from Tolerance.</dd>
+          <dt>Quaternion plane</dt>
+          <dd>Shows a flat slice through the four-dimensional quaternions <i>a</i> + <i>bi</i> + <i>cj</i> + <i>dk</i>, with <i>c</i> and <i>d</i> fixed. These have nothing to do with the <i>a</i> and <i>c</i> above. With both at 0 it is the usual complex plane.</dd>
+          <dt>Estimate fractal dimension</dt>
+          <dd>Gives a rough measure of how intricate the boundary in the current view is, from about 1 for a smooth curve to 2 for one that fills the plane. For the best estimate, choose a view where the boundary runs through the whole picture. If much of it is black, raise the iterations first.</dd>
+        </dl>
+
+        <h2 id="sharing">Sharing and saving</h2>
+        <ul>
+          <li><b>Copy link</b> copies an address that restores the function, view, colors and settings. It stores the center and width, so a screen with a different shape shows more or less above and below. The address bar always holds the same link, so a bookmark works too.</li>
+          <li><b>Save PNG</b> saves the picture as it is on screen, including root markers.</li>
+          <li><b>Save large PNG</b> draws it again at 4096 pixels on the longer side. This can take a while for complicated functions, and you can cancel it.</li>
+          <li><b>Reset all</b> returns every setting to its default. Undo brings them back.</li>
+        </ul>
+
+        <h2 id="math">The math</h2>
+        <p>Newton’s method looks for a root of <i>f</i> by starting from a guess and repeatedly stepping to where the tangent line crosses zero. The visualizer uses a slightly more general form:</p>
+        <p class="formula"><i>z</i><sub><i>n</i>+1</sub> = <i>z</i><sub><i>n</i></sub> − <i>a</i> · <i>f</i>(<i>z</i><sub><i>n</i></sub>) / <i>f</i>′(<i>z</i><sub><i>n</i></sub>) + <i>c</i></p>
+        <p>With <i>a</i> = 1 and <i>c</i> = 0 this is Newton’s method. It works just as well for complex numbers, where every point of the plane can be a starting guess. Near a root, the outcome is predictable. In between, tiny changes in the guess can lead to a different root, and with three or more roots the regions usually can’t meet along simple curves. Wherever two of them touch, the others squeeze in as well, at every scale. That boundary is the fractal.</p>
+        <p>The dimension estimate uses <a href="https://en.wikipedia.org/wiki/Minkowski%E2%80%93Bouligand_dimension">box counting</a>. It covers the boundary with boxes of several sizes and measures how quickly the number of boxes grows as they shrink.</p>
+        <p>There is little published material on Nova fractals and on quaternion slices of Newton fractals. These two features follow my best understanding of them, and may differ from other programs. In a quaternion slice, the roots of a function with real coefficients can be whole spheres, and each sphere counts as two roots, one above the real axis and one below.</p>
+        <p>For more, see the <a href="newtonreport.pdf">report on Newton’s method</a> (PDF, 6.5 MB).</p>
+
+        <h2 id="troubleshooting">Troubleshooting</h2>
+        <dl>
+          <dt>Large parts are black</dt>
+          <dd>Try more iterations, and check that the step scalar is close to 1. If they stay black, those points may never settle: they can cycle, run off to infinity, or belong to a function without roots, such as <code>e^z</code>.</dd>
+          <dt>There are black or many-colored specks around a root</dt>
+          <dd>This happens at strict tolerances when a root is repeated or very large, because it can’t be calculated that exactly. Lower the tolerance number.</dd>
+          <dt>Zooming stops, or the picture looks blocky</dt>
+          <dd>You have reached the limit of the numbers browsers calculate with, about 16 digits. Zooming out stops at a width of a million.</dd>
+          <dt>It is slow</dt>
+          <dd>Time grows with the number of iterations and the complexity of the function. A smaller window or a square image also helps.</dd>
+        </dl>
       </div>
     </article>
   </main>
