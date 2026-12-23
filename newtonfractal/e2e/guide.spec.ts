@@ -11,6 +11,10 @@ test('every example in the guide opens without errors', async ({ page }) => {
     await expect(page.locator('#canvas')).toHaveAttribute('data-state', 'done')
     await expect(page.locator('#status')).toContainText('root')
     expect(text).toContain(await page.inputValue('#function'))
+    // a broken link would still draw a picture, but with errors
+    await expect(page.locator('[aria-invalid="true"]')).toHaveCount(0)
+    expect(/a = ([\d.]+)/.exec(text)?.[1] ?? '1').toBe(await page.inputValue('#scalar'))
+    expect(/c = ([\d.]+)/.exec(text)?.[1] ?? '0').toBe(await page.inputValue('#offset'))
   }
 })
 
@@ -25,10 +29,32 @@ test('the functions the guide mentions are accepted, and only those it says are 
     await page.press('#function', 'Enter')
     await expect(page.locator('#functionError')).toBeEmpty()
   }
-  for (const source of ['sin z', 'abs(z)', 'conj(z)', 're(z)', 'im(z)', 'arg(z)']) {
-    await page.fill('#function', source)
+  await page.fill('#function', 'sin z')
+  await page.press('#function', 'Enter')
+  await expect(page.locator('#functionError')).toContainText('Put parentheses after sin')
+  for (const name of ['abs', 'conj', 're', 'im', 'arg']) {
+    await page.fill('#function', `${name}(z)`)
     await page.press('#function', 'Enter')
-    await expect(page.locator('#functionError')).not.toBeEmpty()
+    await expect(page.locator('#functionError')).toContainText(`${name} has no complex derivative`)
+  }
+})
+
+test('the settings in the guide go by the names used in the visualizer', async ({ page }) => {
+  await page.goto('fractalusage.html')
+  const names = (await page.locator('#settings ~ dl').evaluateAll((lists) =>
+    lists.slice(0, 3).flatMap((list) => [...list.querySelectorAll('dt')].map((term) => term.textContent ?? ''))))
+    .flatMap((name) => name.split(' and '))
+  expect(names.length).toBeGreaterThan(12)
+  await page.goto('fractal.html')
+  const form = (await page.locator('#settings').textContent()) ?? ''
+  for (const name of names) expect(form).toContain(name)
+})
+
+test('step scalars the guide calls hopeless leave the picture black', async ({ page }) => {
+  for (const scalar of ['2', '-1', '1%2Bi']) {
+    await page.goto('about:blank')
+    await page.goto(`fractal.html#f=z^4-1&a=${scalar}`)
+    await expect(page.locator('#status')).toContainText('No point converged')
   }
 })
 

@@ -48,13 +48,13 @@
         <ol>
           <li>Type a function of <code>z</code>, such as <code>z^5-1</code>. The picture updates shortly after you stop typing, or right away when you press Enter.</li>
           <li>Drag to move around, and scroll or pinch to zoom in on a boundary.</li>
-          <li>Open the settings to change colors, precision and more. On a phone, tap <b>Settings</b> or swipe the sheet up.</li>
-          <li>Press <b>Copy link</b> to share exactly what you see.</li>
+          <li>Open the settings to change colors, precision and more. On a phone, tap <b>Settings</b>, or swipe up on the handle at the top of the sheet.</li>
+          <li>Press <b>Copy link</b> to share what you see.</li>
         </ol>
         <p>Each point of the picture is a starting guess for Newton’s method. Its color shows which root the guess ends up at, and darker shades took more steps to get there. Black points never settled.</p>
 
         <h2 id="examples">Examples</h2>
-        <p>Select one to open it in the visualizer.</p>
+        <p>Select one to open it. The visualizer has more under <b>Examples</b> in its settings.</p>
         <ul class="examples">
           <li>
             <a href="fractal.html#f=z%5E5-1&amp;w=3"><img src="assets/img/guide/five-petals.webp" alt="" width="480" height="320" loading="lazy"><code>z^5-1</code></a>
@@ -87,14 +87,14 @@
           <thead><tr><th scope="col">To</th><th scope="col">Touch</th><th scope="col">Mouse</th><th scope="col">Keyboard</th></tr></thead>
           <tbody>
             <tr><th scope="row">Move</th><td data-label="Touch"><span>Drag</span></td><td data-label="Mouse"><span>Drag</span></td><td data-label="Keyboard"><span>Arrow keys</span></td></tr>
-            <tr><th scope="row">Zoom in</th><td data-label="Touch"><span>Spread two fingers, or double-tap</span></td><td data-label="Mouse"><span>Scroll, or double-click</span></td><td data-label="Keyboard"><span><kbd>+</kbd></span></td></tr>
-            <tr><th scope="row">Zoom out</th><td data-label="Touch"><span>Pinch</span></td><td data-label="Mouse"><span>Scroll, or <kbd>Shift</kbd>+double-click</span></td><td data-label="Keyboard"><span><kbd>−</kbd></span></td></tr>
+            <tr><th scope="row">Zoom in</th><td data-label="Touch"><span>Spread two fingers, double-tap, or <kbd>+</kbd> button</span></td><td data-label="Mouse"><span>Scroll, double-click, or <kbd>+</kbd> button</span></td><td data-label="Keyboard"><span><kbd>+</kbd></span></td></tr>
+            <tr><th scope="row">Zoom out</th><td data-label="Touch"><span>Pinch, or <kbd>−</kbd> button</span></td><td data-label="Mouse"><span>Scroll, <kbd>Shift</kbd>+double-click, or <kbd>−</kbd> button</span></td><td data-label="Keyboard"><span><kbd>−</kbd></span></td></tr>
             <tr><th scope="row">Zoom to a box</th><td data-label="Touch"><span>–</span></td><td data-label="Mouse"><span><kbd>Shift</kbd>+drag</span></td><td data-label="Keyboard"><span>–</span></td></tr>
             <tr><th scope="row">Undo, redo</th><td data-label="Touch"><span>Arrow buttons</span></td><td data-label="Mouse"><span>Arrow buttons</span></td><td data-label="Keyboard"><span><kbd>Ctrl</kbd> or <kbd>⌘</kbd>+<kbd>Z</kbd>, add <kbd>Shift</kbd> to redo</span></td></tr>
-            <tr><th scope="row">Show or hide settings</th><td data-label="Touch"><span>Swipe the sheet, or tap Settings</span></td><td data-label="Mouse"><span>Settings button</span></td><td data-label="Keyboard"><span><kbd>Shift</kbd>+<kbd>Space</kbd></span></td></tr>
+            <tr><th scope="row">Show or hide settings</th><td data-label="Touch"><span>Tap Settings, or swipe the sheet’s handle</span></td><td data-label="Mouse"><span>Settings button</span></td><td data-label="Keyboard"><span><kbd>Shift</kbd>+<kbd>Space</kbd></span></td></tr>
           </tbody>
         </table>
-        <p>The arrow, <kbd>+</kbd> and <kbd>−</kbd> keys work while the picture is selected: click it, or press <kbd>Tab</kbd> until it is outlined. The house button returns to the starting view. Undo covers settings as well as movement.</p>
+        <p>The arrow, <kbd>+</kbd> and <kbd>−</kbd> keys work while the picture is selected: click it, or press <kbd>Tab</kbd> until it is outlined. The undo and settings shortcuts work anywhere except while you are typing in a field. The house button returns to the default view, centered on 0 and 15 wide. Undo covers settings as well as movement.</p>
 
         <h2 id="functions">Writing functions</h2>
         <p>Use <code>z</code> as the variable. Functions can be nested and combined freely.</p>
@@ -113,9 +113,10 @@
         <ul>
           <li>You can leave out multiplication signs: <code>2z</code>, <code>z sin(z)</code> and <code>(z+1)(z-1)</code> all work.</li>
           <li>An omitted sign counts as an ordinary one, so <code>1/2z</code> is half of <code>z</code>, and <code>e^2z</code> is <code>e^2</code> times <code>z</code>. For the others, write <code>1/(2z)</code> and <code>e^(2z)</code>.</li>
+          <li>Put fractional powers in parentheses: <code>z^(1/2)</code> is a square root, but <code>z^1/2</code> is half of <code>z</code>.</li>
           <li>Functions need parentheses: <code>sin(z)</code>, not <code>sin z</code>.</li>
           <li><code>log</code> and <code>ln</code> are both the natural logarithm.</li>
-          <li><code>log</code>, <code>sqrt</code> and powers that aren’t whole numbers use the principal branch, which can leave a straight cut in the picture to the left of 0.</li>
+          <li><code>log</code>, <code>sqrt</code> and powers that aren’t whole numbers use the principal branch, which can leave a cut in the picture where the expression inside is a negative real number. For <code>log(z)</code>, that is everything left of 0.</li>
           <li><code>abs</code>, <code>conj</code>, <code>re</code>, <code>im</code> and <code>arg</code> aren’t available, because they have no complex derivative and Newton’s method needs one.</li>
         </ul>
         <p>If something can’t be read, a message points to the problem and the last picture stays up.</p>
@@ -128,7 +129,7 @@
           <dt>Color scheme</dt>
           <dd><b>Color by root</b> gives each root its own color, shaded by the number of steps. <b>Grayscale by speed</b> shows only the steps. <b>Boundary</b> draws the edges between regions, along with points that never settled. <b>Boundary only</b> leaves those points out.</dd>
           <dt>Root colors</dt>
-          <dd><b>High contrast</b> uses <a href="https://eleanormaclure.files.wordpress.com/2011/03/colour-coding.pdf">Kelly’s colors of maximum contrast</a>. <b>Color-blind safe</b> uses <a href="https://jfly.uni-koeln.de/color/">Okabe and Ito’s palette</a>. Both have a limited number of colors, so functions with many roots continue with evenly spread hues. <b>New random colors</b> picks a fresh random set.</dd>
+          <dd><b>High contrast</b> uses <a href="https://eleanormaclure.files.wordpress.com/2011/03/colour-coding.pdf">Kelly’s colors of maximum contrast</a>. <b>Color-blind safe</b> uses <a href="https://jfly.uni-koeln.de/color/">Okabe and Ito’s palette</a>. <b>Pastel</b> is softer, and <b>Spectrum</b> spreads hues evenly. Every fixed palette runs out eventually and continues with other hues. Color-blind safe has seven colors, so with more roots than that some may be hard to tell apart. <b>New random colors</b> picks a fresh random set.</dd>
           <dt>Smooth shading</dt>
           <dd>Blends the bands between step counts.</dd>
           <dt>Mark roots</dt>
@@ -150,20 +151,20 @@
         <h3>Advanced</h3>
         <dl>
           <dt>Step scalar <i>a</i></dt>
-          <dd>Multiplies every step. Newton’s method uses 1. Smaller values take cautious steps, larger ones overshoot, and complex ones spiral.</dd>
+          <dd>Multiplies every step. Newton’s method uses 1. Smaller values take cautious steps, and larger ones overshoot. Points settle at an ordinary root only if <i>a</i> is less than 1 away from 1, so 2, −1 and 1+i leave the whole picture black. Close to that limit, or close to 0, raise the iterations.</dd>
           <dt>Nova offset <i>c</i></dt>
           <dd>A number added at every step. Anything other than 0 gives a Nova fractal.</dd>
           <dt>Color Nova by</dt>
           <dd><b>Convergence</b> works as usual, except that points settle where the offset balances the step rather than at roots. <b>Escape</b> colors the points where |f(z)| grows past 10<sup><i>n</i></sup>, taking <i>n</i> from Tolerance.</dd>
           <dt>Quaternion plane</dt>
-          <dd>Shows a flat slice through the four-dimensional quaternions <i>a</i> + <i>bi</i> + <i>cj</i> + <i>dk</i>, with <i>c</i> and <i>d</i> fixed. With both at 0 it is the usual complex plane.</dd>
+          <dd>Shows a flat slice through the four-dimensional quaternions <i>a</i> + <i>bi</i> + <i>cj</i> + <i>dk</i>, with <i>c</i> and <i>d</i> fixed. These have nothing to do with the <i>a</i> and <i>c</i> above. With both at 0 it is the usual complex plane.</dd>
           <dt>Estimate fractal dimension</dt>
-          <dd>Measures how rough the boundary in the current view is: 1 for a smooth curve, up to 2 for one that fills the plane. Zoom in until boundary covers the whole picture for the best estimate.</dd>
+          <dd>Gives a rough measure of how intricate the boundary in the current view is, from about 1 for a smooth curve to 2 for one that fills the plane. For the best estimate, choose a view where the boundary runs through the whole picture. If much of it is black, raise the iterations first.</dd>
         </dl>
 
         <h2 id="sharing">Sharing and saving</h2>
         <ul>
-          <li><b>Copy link</b> copies an address that restores the function, view, colors and settings. The address bar always holds the same link, so a bookmark works too.</li>
+          <li><b>Copy link</b> copies an address that restores the function, view, colors and settings. It stores the center and width, so a screen with a different shape shows more or less above and below. The address bar always holds the same link, so a bookmark works too.</li>
           <li><b>Save PNG</b> saves the picture as it is on screen, including root markers.</li>
           <li><b>Save large PNG</b> draws it again at 4096 pixels on the longer side. This can take a while for complicated functions, and you can cancel it.</li>
           <li><b>Reset all</b> returns every setting to its default. Undo brings them back.</li>
@@ -174,17 +175,17 @@
         <p class="formula"><i>z</i><sub><i>n</i>+1</sub> = <i>z</i><sub><i>n</i></sub> − <i>a</i> · <i>f</i>(<i>z</i><sub><i>n</i></sub>) / <i>f</i>′(<i>z</i><sub><i>n</i></sub>) + <i>c</i></p>
         <p>With <i>a</i> = 1 and <i>c</i> = 0 this is Newton’s method. It works just as well for complex numbers, where every point of the plane can be a starting guess. Near a root, the outcome is predictable. In between, tiny changes in the guess can lead to a different root, and with three or more roots the regions usually can’t meet along simple curves. Wherever two of them touch, the others squeeze in as well, at every scale. That boundary is the fractal.</p>
         <p>The dimension estimate uses <a href="https://en.wikipedia.org/wiki/Minkowski%E2%80%93Bouligand_dimension">box counting</a>. It covers the boundary with boxes of several sizes and measures how quickly the number of boxes grows as they shrink.</p>
-        <p>There is little published material on Nova fractals and on quaternion slices of Newton fractals. These two features follow my best understanding of them, and may differ from other programs. In a quaternion slice, the roots of a function with real coefficients can be whole spheres, and each sphere counts as one root on either side of the real axis.</p>
+        <p>There is little published material on Nova fractals and on quaternion slices of Newton fractals. These two features follow my best understanding of them, and may differ from other programs. In a quaternion slice, the roots of a function with real coefficients can be whole spheres, and each sphere counts as two roots, one above the real axis and one below.</p>
         <p>For more, see the <a href="newtonreport.pdf">report on Newton’s method</a> (PDF, 6.5 MB).</p>
 
         <h2 id="troubleshooting">Troubleshooting</h2>
         <dl>
           <dt>Large parts are black</dt>
-          <dd>Try more iterations. If they stay black, those points may never settle: they can cycle, run off to infinity, or belong to a function without roots, such as <code>e^z</code>.</dd>
-          <dt>There are black specks around a root</dt>
-          <dd>This happens for repeated roots at very strict tolerances. Lower the tolerance number.</dd>
+          <dd>Try more iterations, and check that the step scalar is close to 1. If they stay black, those points may never settle: they can cycle, run off to infinity, or belong to a function without roots, such as <code>e^z</code>.</dd>
+          <dt>There are black or many-colored specks around a root</dt>
+          <dd>This happens at strict tolerances when a root is repeated or very large, because it can’t be calculated that exactly. Lower the tolerance number.</dd>
           <dt>Zooming stops, or the picture looks blocky</dt>
-          <dd>You have reached the limit of the numbers browsers calculate with, about 16 digits.</dd>
+          <dd>You have reached the limit of the numbers browsers calculate with, about 16 digits. Zooming out stops at a width of a million.</dd>
           <dt>It is slow</dt>
           <dd>Time grows with the number of iterations and the complexity of the function. A smaller window or a square image also helps.</dd>
         </dl>
