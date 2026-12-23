@@ -5,7 +5,8 @@ const port = 4173
 export default defineConfig({
   testDir: 'newtonfractal/e2e',
   fullyParallel: true,
-  use: { baseURL: `http://127.0.0.1:${port}` },
+  timeout: 20000,
+  use: { baseURL: `http://127.0.0.1:${port}`, actionTimeout: 5000 },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'iphone-webkit', use: { ...devices['iPhone 15'] } }

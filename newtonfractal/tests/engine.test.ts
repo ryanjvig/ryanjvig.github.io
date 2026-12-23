@@ -1,0 +1,178 @@
+import { expect, test, vi } from 'vitest'
+import { parseFunction } from '../src/core/parser'
+import { defaultIteration } from '../src/core/kernel'
+import type { IterationSettings } from '../src/core/kernel'
+import { colorRows, Palette } from '../src/render/color'
+import { boxCountingDimension } from '../src/render/dimension'
+import { Engine } from '../src/render/engine'
+import type { Frame, RenderStats, WorkerLike } from '../src/render/engine'
+import { createTileHandler, PENDING, UNSETTLED } from '../src/render/tile'
+import type { Computation, TileRequest } from '../src/render/tile'
+
+function computation (source: string, options: Partial<IterationSettings> = {}): Computation {
+  return { key: source + JSON.stringify(options), fn: parseFunction(source), settings: { ...defaultIteration, ...options } }
+}
+const view = { center: { re: 0, im: 0 }, width: 4 }
+const size = { width: 101, height: 67 }
+
+/** Behaves like a Worker, replying after a varying delay so that tiles arrive out of order. */
+class FakeWorker implements WorkerLike {
+  onmessage: WorkerLike['onmessage'] = null
+  onerror: WorkerLike['onerror'] = null
+  terminated = false
+  private readonly compute = createTileHandler()
+  constructor (private readonly fault: () => 'none' | 'crash' | 'hang' = () => 'none') {}
+  postMessage (request: TileRequest): void {
+    setTimeout(() => {
+      if (this.terminated) return
+      const fault = this.fault()
+      if (fault === 'crash') this.onerror?.({ message: 'crashed' } as ErrorEvent)
+      else if (fault === 'none') this.onmessage?.({ data: this.compute(request) } as MessageEvent)
+    }, (request.top * 7) % 5)
+  }
+  terminate (): void { this.terminated = true }
+}
+
+function setup (fault?: () => 'none' | 'crash' | 'hang', workers = 3) {
+  const calls = { previews: 0, tiles: 0, errors: [] as string[] }
+  let finish: (result: { frame: Frame, stats: RenderStats }) => void
+  const create = vi.fn(() => new FakeWorker(fault))
+  const engine = new Engine(create, workers, {
+    onPreview: () => { calls.previews++ },
+    onTile: () => { calls.tiles++ },
+    onDone: (frame, stats) => { finish({ frame, stats }) },
+    onError: (message) => { calls.errors.push(message) }
+  })
+  const done = async (): Promise<{ frame: Frame, stats: RenderStats }> =>
+    await new Promise((resolve) => { finish = resolve })
+  return { engine, calls, create, done }
+}
+
+test('a render covers every pixel, whatever order the tiles arrive in', async () => {
+  const { engine, calls, done } = setup()
+  engine.render(computation('z^3-1'), view, size)
+  const { frame, stats } = await done()
+  expect(calls.previews).toBe(1)
+  expect(frame.index.includes(PENDING)).toBe(false)
+  expect(stats).toMatchObject({ roots: 3, pixels: 101 * 67, settled: true })
+
+  // the same image from one worker in one piece
+  const whole = createTileHandler()({
+    job: 0, generation: 0, computation: computation('z^3-1'), view, size, step: 1, top: 0, rows: size.height
+  })
+  const pairs = new Set([...frame.index].map((root, i) => `${root}:${whole.index[i]}`))
+  expect(pairs.size).toBe(new Set(whole.index).size)
+  expect([...frame.iterations]).toEqual([...whole.iterations])
+})
+
+test('root numbering is repeatable, and is kept when only the view changes', async () => {
+  const runs = await Promise.all([1, 2].map(async () => {
+    const { engine, done } = setup()
+    engine.render(computation('z^5-1'), view, size)
+    const first = Uint16Array.from((await done()).frame.index)
+    engine.render(computation('z^5-1'), { ...view, width: 2 }, size)
+    // abandoned straight away, and back to the start
+    engine.render(computation('z^5-1'), view, size)
+    const again = Uint16Array.from((await done()).frame.index)
+    return [first, again] as const
+  }))
+  for (const [first, again] of runs) {
+    expect(first).toEqual(runs[0]?.[0])
+    expect(again).toEqual(first)
+  }
+})
+
+test('switching functions back and forth never mixes up roots', async () => {
+  const { engine, done } = setup()
+  engine.render(computation('z^3-1'), view, size)
+  const expected = Uint16Array.from((await done()).frame.index)
+  for (const source of ['z^4-1', 'z^3-1', 'z^7-1', 'z^3-1']) {
+    engine.render(computation(source), view, size)
+    await new Promise((resolve) => setTimeout(resolve, 2))
+  }
+  const { frame, stats } = await done()
+  expect(stats.roots).toBe(3)
+  expect(frame.index).toEqual(expected)
+})
+
+test('a crashed worker is replaced and its tile computed again', async () => {
+  let crashes = 0
+  const { engine, calls, create, done } = setup(() => Math.random() < 0.5 && crashes < 3 ? (crashes++, 'crash') : 'none')
+  engine.render(computation('z^3-1'), view, size)
+  const { frame, stats } = await done()
+  expect(frame.index.includes(PENDING)).toBe(false)
+  expect(stats.roots).toBe(3)
+  expect(calls.errors).toEqual([])
+  expect(create).toHaveBeenCalledTimes(3 + crashes)
+})
+
+test('repeated crashes are reported once, and the next render tries again', async () => {
+  let broken = true
+  const { engine, calls, done } = setup(() => broken ? 'crash' : 'none')
+  engine.render(computation('z^3-1'), view, size)
+  await vi.waitFor(() => { expect(calls.errors).toEqual(['crashed']) })
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  expect(calls.errors).toHaveLength(1)
+  broken = false
+  engine.render(computation('z^3-1'), view, size)
+  expect((await done()).stats.roots).toBe(3)
+})
+
+test('a worker stuck on an abandoned tile is replaced', async () => {
+  let stuck = true
+  const { engine, done } = setup(() => stuck ? 'hang' : 'none')
+  engine.render(computation('z^3-1'), view, size)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  stuck = false
+  engine.render(computation('z^4-1'), view, size)
+  expect((await done()).stats.roots).toBe(4)
+})
+
+test('escaping points share one region, and a function without roots settles nowhere', async () => {
+  const { engine, done } = setup()
+  engine.render(computation('z^3-1', { stopOn: 'escape', offset: { re: 0.1, im: 0 } }), view, size)
+  expect((await done()).stats.roots).toBeLessThanOrEqual(1)
+  engine.render(computation('e^z'), view, size)
+  expect((await done()).stats.settled).toBe(false)
+})
+
+const frame: Frame = {
+  size: { width: 3, height: 2 },
+  index: Uint16Array.from([0, 0, 1, 0, UNSETTLED, UNSETTLED]),
+  iterations: Uint16Array.from([1, 5, 5, 10, 0, 0])
+}
+const paint = (scheme: Parameters<typeof colorRows>[3], palette = new Palette()): number[][] => {
+  const out = new Uint8ClampedArray(24)
+  colorRows(frame, 0, 2, scheme, palette, 10, out)
+  return Array.from({ length: 6 }, (_, i) => [...out.slice(i * 4, i * 4 + 4)])
+}
+
+test('color schemes', () => {
+  const color = paint('color')
+  expect(color[0]).toEqual([174, 0, 29, 255])
+  expect(color[4]).toEqual([0, 0, 0, 255])
+  expect(paint('grayscale')[1]).toEqual([128, 128, 128, 255])
+  const shades = (scheme: Parameters<typeof paint>[0]): number[] => paint(scheme).map((c) => c[0] as number)
+  expect(shades('pureBoundary')).toEqual([255, 0, 0, 0, 0, 0])
+  expect(shades('boundary')).toEqual([255, 0, 0, 0, 0, 0])
+})
+
+test('random colors differ from the high contrast ones and are remembered', () => {
+  const palette = new Palette(() => 0.5)
+  expect(palette.colorOf(1)).toEqual([166, 189, 215])
+  palette.reset(false)
+  expect(palette.colorOf(1)).toEqual([128, 128, 128])
+})
+
+test('box counting recovers known dimensions', () => {
+  const side = 512
+  const shape = (inside: (x: number, y: number) => boolean): Uint8Array =>
+    Uint8Array.from({ length: side * side }, (_, i) => Number(inside(i % side, Math.floor(i / side))))
+  const measure = (mask: Uint8Array): number =>
+    boxCountingDimension(mask, { width: side, height: side })?.dimension ?? NaN
+  expect(measure(shape(() => true))).toBeCloseTo(2, 5)
+  expect(measure(shape((x, y) => x === y))).toBeCloseTo(1, 5)
+  // Sierpinski triangle
+  expect(measure(shape((x, y) => (x & y) === 0))).toBeCloseTo(Math.log2(3), 5)
+  expect(measure(shape(() => false))).toBeNaN()
+})

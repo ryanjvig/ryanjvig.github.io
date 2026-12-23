@@ -11,7 +11,13 @@ Personal site for Ryan Vig, served by GitHub Pages at <https://ryanjvig.github.i
 
 ## Newton fractal visualizer
 
-The new TypeScript source is in `newtonfractal/src/core`. GitHub Pages serves this branch as is, so the compiled bundle in `newtonfractal/dist` is committed too: run `npm run build` after changing the source. CI fails if the two don't match.
+`fractal.html` loads one bundle, `newtonfractal/dist/app.js`, which runs both the page and its render workers. The TypeScript source is in `newtonfractal/src`:
+
+- `core/`: expression parser, generated iteration kernels, root matching, view geometry
+- `render/`: worker pool, coloring, fractal dimension
+- `app/`: settings and validation, canvas, gestures, page wiring
+
+GitHub Pages serves this branch as is, so the bundle is committed too: run `npm run build` after changing the source. CI fails if the two don't match.
 
 ```sh
 npm ci
@@ -21,8 +27,6 @@ npx playwright install chromium webkit      # once
 npm run test:e2e                            # browser tests
 npm run build
 ```
-
-`fractal.html` still runs the original scripts in `newtonfractal/src/*.js` until the new renderer replaces them.
 
 ## Adding a project
 
