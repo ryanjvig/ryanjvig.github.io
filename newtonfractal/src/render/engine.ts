@@ -1,13 +1,14 @@
 import type { Complex } from '../core/complex'
-import type { RootTable } from '../core/roots'
 import type { Size, View } from '../core/view'
-import { gridSize, PENDING, referenceRoots, rootTableFor, UNSETTLED } from './tile'
+import { gridSize, PENDING, RootRegistry, UNSETTLED } from './tile'
 import type { Computation, TileFailure, TileReply, TileRequest } from './tile'
 
 /** Results for a grid of points, kept so that colors can change without computing anything again. */
 export interface Frame {
   readonly size: Size
-  /** Which root each point reached, or UNSETTLED or PENDING. */
+  /** What to color each root by, given its number. */
+  readonly colorKeys: readonly number[]
+  /** The number of the root each point reached, or UNSETTLED or PENDING. */
   readonly index: Uint16Array
   readonly iterations: Uint16Array
   /** Position within the last iteration, from 0 to 255. */
@@ -61,7 +62,7 @@ export class Engine {
   private job = 0
   private generation = 0
   private computation: Computation | null = null
-  private table: RootTable | null = null
+  private registry: RootRegistry | null = null
   private preview: Frame | null = null
   private frame: Frame | null = null
   private remaining = 0
@@ -81,7 +82,7 @@ export class Engine {
 
   /** Every root found so far, in the order of the numbers used in frames. */
   get roots (): readonly Complex[] {
-    return this.table?.roots ?? []
+    return this.registry?.roots ?? []
   }
 
   /** Stops all work for good. */
@@ -95,20 +96,19 @@ export class Engine {
     }
   }
 
-  /** `knownRoots` fixes the numbers of roots found by an earlier render of the same computation. */
-  render (computation: Computation, view: View, size: Size, knownRoots?: readonly Complex[]): void {
+  render (computation: Computation, view: View, size: Size): void {
     this.cancel()
     if (computation.key !== this.computation?.key) {
       this.generation++
-      this.table = rootTableFor(computation)
-      for (const root of knownRoots ?? referenceRoots(computation)) this.table.indexOf(root.re, root.im)
+      this.registry = new RootRegistry(computation)
+      this.frame = null
     }
     this.computation = computation
     this.failures = 0
     this.seen.clear()
     this.startedAt = performance.now()
     const grid = gridSize(size, PREVIEW_STEP)
-    this.preview = createFrame(grid)
+    this.preview = createFrame(grid, this.registry?.colorKeys ?? [])
     this.addTiles(view, size, PREVIEW_STEP, Math.max(1, Math.ceil(grid.height / (this.slots.length * 3))))
     this.dispatch()
   }
@@ -212,7 +212,7 @@ export class Engine {
     if (request.job !== this.job) {
       this.recordRoots(slot, reply)
     } else if (request.step === PREVIEW_STEP) {
-      // roots get their colors in the order found, so wait and go top to bottom to make that repeatable
+      // the preview replaces the whole image at once
       this.held.push({ slot, request, reply })
       if (--this.remaining === 0) this.finishPreview()
     } else {
@@ -223,11 +223,8 @@ export class Engine {
   }
 
   private recordRoots (slot: Slot, reply: TileReply): void {
-    if (slot.generation !== this.generation || this.table === null) return
-    const found = reply.newRoots.splice(0)
-    for (let i = 0; i < found.length; i += 2) {
-      slot.roots.push(this.table.indexOf(found[i] as number, found[i + 1] as number))
-    }
+    if (slot.generation !== this.generation || this.registry === null) return
+    slot.roots.push(...this.registry.addAll(reply.newRoots.splice(0)))
   }
 
   private store (frame: Frame, slot: Slot, request: TileRequest, reply: TileReply): void {
@@ -256,7 +253,7 @@ export class Engine {
 
     const { view, size } = (held[0] as { request: TileRequest }).request
     if (this.frame?.size.width !== size.width || this.frame.size.height !== size.height) {
-      this.frame = createFrame(size)
+      this.frame = createFrame(size, preview.colorKeys)
     } else {
       this.frame.index.fill(PENDING)
     }
@@ -285,7 +282,9 @@ export class Engine {
   }
 }
 
-function createFrame (size: Size): Frame {
+function createFrame (size: Size, colorKeys: readonly number[]): Frame {
   const length = size.width * size.height
-  return { size, index: new Uint16Array(length).fill(PENDING), iterations: new Uint16Array(length), fraction: new Uint8Array(length) }
+  return {
+    size, colorKeys, index: new Uint16Array(length).fill(PENDING), iterations: new Uint16Array(length), fraction: new Uint8Array(length)
+  }
 }

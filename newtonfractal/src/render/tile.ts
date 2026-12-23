@@ -2,7 +2,7 @@ import { compileKernel, createRefiner, createSamples } from '../core/kernel'
 import type { Complex } from '../core/complex'
 import type { IterationSettings, Kernel, Samples } from '../core/kernel'
 import type { Node } from '../core/ast'
-import { matchRadius, RootTable } from '../core/roots'
+import { matchRadius, MAX_ROOTS, RootTable } from '../core/roots'
 import { pixelToPlane, unitsPerPixel } from '../core/view'
 import type { Size, View } from '../core/view'
 
@@ -17,7 +17,7 @@ export interface Computation {
   readonly settings: IterationSettings
 }
 
-export const rootTableFor = (c: Computation, refine = false): RootTable => new RootTable(
+const rootTableFor = (c: Computation, refine = false): RootTable => new RootTable(
   matchRadius(c.settings.tolerance, Math.hypot(c.settings.scalar.re, c.settings.scalar.im)),
   refine ? createRefiner(c.fn, c.settings) : undefined)
 
@@ -49,13 +49,11 @@ export interface TileFailure { readonly error: string }
 const REFERENCE_SIZE = { width: 64, height: 64 }
 const REFERENCE_VIEW: View = { center: { re: 0, im: 0 }, width: 15 }
 
-/**
- * Roots found from a fixed coarse grid around 0. Numbering these first means that a function's colors
- * don't depend on where someone looked before, so a shared link shows the same picture.
- */
-export function referenceRoots ({ key, fn, settings }: Computation): readonly Complex[] {
-  if (settings.stopOn === 'escape') return []
-  const { newRoots } = createTileHandler()({
+/** Roots found from a fixed coarse grid around 0, in a fixed order. */
+function referenceRoots ({ key, fn, settings }: Computation): number[] {
+  // points that escape are all reported as reaching 0
+  if (settings.stopOn === 'escape') return [0, 0]
+  return createTileHandler()({
     job: 0,
     generation: 0,
     // this runs on the page itself, so keep slow settings from holding it up
@@ -65,10 +63,50 @@ export function referenceRoots ({ key, fn, settings }: Computation): readonly Co
     step: 1,
     top: 0,
     rows: REFERENCE_SIZE.height
-  })
-  const roots: Complex[] = []
-  for (let i = 0; i < newRoots.length; i += 2) roots.push({ re: newRoots[i] as number, im: newRoots[i + 1] as number })
-  return roots
+  }).newRoots
+}
+
+/** A whole number from 0 to 2^31 - 1 that depends only on a position, to the nearest thousandth. */
+function positionHash (re: number, im: number): number {
+  let x = Math.imul(Math.round(re * 1000), 0x9e3779b1) ^ Math.imul(Math.round(im * 1000), 0x85ebca77)
+  x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d)
+  return (x ^ (x >>> 13)) >>> 1
+}
+
+/**
+ * Numbers the roots of a computation, and gives each a key to pick its color by. Numbers depend on the order
+ * roots are found in. Keys don't, so a shared link shows the same colors whatever its sender looked at first:
+ * roots near 0 are counted in a fixed order, and any others go by their position.
+ */
+export class RootRegistry {
+  readonly colorKeys: number[] = []
+  private readonly table: RootTable
+  private readonly references: number
+
+  constructor (computation: Computation) {
+    this.table = rootTableFor(computation)
+    const found = referenceRoots(computation)
+    this.references = found.length / 2
+    this.addAll(found)
+  }
+
+  get roots (): readonly Complex[] {
+    return this.table.roots
+  }
+
+  /** Numbers of the roots in a list of re, im pairs, adding those that are new. */
+  addAll (pairs: readonly number[]): number[] {
+    const numbers: number[] = []
+    for (let i = 0; i < pairs.length; i += 2) {
+      const [re, im] = [pairs[i] as number, pairs[i + 1] as number]
+      const number = this.table.indexOf(re, im)
+      if (number === this.colorKeys.length) {
+        this.colorKeys.push(number < this.references ? number : MAX_ROOTS + positionHash(re, im))
+      }
+      numbers.push(number)
+    }
+    return numbers
+  }
 }
 
 export const gridSize = (size: Size, step: number): Size =>

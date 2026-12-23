@@ -85,11 +85,6 @@ export class FractalCanvas {
     this.drawMarkers()
   }
 
-  /** The image being shown, with the roots found so far, or null before the first one. */
-  get snapshot (): (Shown & { readonly display: Display, readonly roots: readonly Complex[] }) | null {
-    return this.shown === null ? null : { ...this.shown, display: this.display, roots: [...this.engine.roots] }
-  }
-
   /** The image with its markers, as a new canvas. */
   compose (): HTMLCanvasElement {
     const canvas = document.createElement('canvas')

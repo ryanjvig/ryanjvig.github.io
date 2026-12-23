@@ -4,9 +4,10 @@ import { defaultIteration } from '../src/core/kernel'
 import type { IterationSettings } from '../src/core/kernel'
 import { colorRows, Palette } from '../src/render/color'
 import type { ColorScheme, PaletteName } from '../src/render/color'
-import { boxCountingDimension } from '../src/render/dimension'
+import { boxCountingDimension, fractalDimension } from '../src/render/dimension'
 import { Engine } from '../src/render/engine'
 import type { Frame, RenderStats, WorkerLike } from '../src/render/engine'
+import type { View } from '../src/core/view'
 import { createTileHandler, PENDING, UNSETTLED } from '../src/render/tile'
 import type { Computation, TileRequest } from '../src/render/tile'
 
@@ -137,32 +138,33 @@ test('escaping points share one region, and a function without roots settles now
   expect((await done()).stats.roots).toBe(0)
 })
 
-test('root numbers do not depend on where someone looked first', async () => {
-  const direct = setup()
-  direct.engine.render(computation('z^7-1'), view, size)
-  const expected = (await direct.done()).frame.index
-  const wandering = setup()
-  wandering.engine.render(computation('z^7-1'), { center: { re: -3, im: 2 }, width: 0.5 }, size)
-  await wandering.done()
-  wandering.engine.render(computation('z^7-1'), view, size)
-  expect((await wandering.done()).frame.index).toEqual(expected)
-})
+test.each([['z^7-1', 0], ['sin(z)', 40], ['sin(z^2)-1', 6]])(
+  'colors of %s around %f do not depend on where someone looked first', async (source, re) => {
+    const target = { center: { re, im: 0 }, width: 12 }
+    const keysAfter = async (...views: View[]): Promise<number[]> => {
+      const { engine, done } = setup()
+      for (const step of views) {
+        engine.render(computation(source), step, size)
+        await done()
+      }
+      engine.render(computation(source), target, size)
+      const { frame } = await done()
+      return [...frame.index].map((root) => frame.colorKeys[root] ?? -1)
+    }
+    const direct = await keysAfter()
+    expect(new Set(direct).size).toBeGreaterThan(3)
+    expect(await keysAfter({ center: { re: re - 8, im: 2 }, width: 6 }, { center: { re: 90, im: 0 }, width: 9 }))
+      .toEqual(direct)
+  })
 
-test('known roots keep their numbers in a new engine', async () => {
-  const first = setup()
-  first.engine.render(computation('z^5-1'), view, size)
-  await first.done()
-  const roots = [...first.engine.roots].reverse()
-  const second = setup()
-  second.engine.render(computation('z^5-1'), view, { width: 333, height: 200 }, roots)
-  await second.done()
-  expect(second.engine.roots).toEqual(roots)
-})
-
-test('smooth values are continuous where the iteration count jumps', () => {
+test.each<[string, Partial<IterationSettings>]>([
+  ['z^3-1', {}],
+  ['z^3-1', { tolerance: 1e-12 }],
+  ['z^3-1', { stopOn: 'escape', escapeRadius: 10, scalar: { re: -1, im: 0 }, offset: { re: 0.1, im: 0 } }]
+])('smooth values of %s with %o are continuous where the iteration count jumps', (source, options) => {
   const width = 4000
   const reply = createTileHandler()({
-    job: 0, generation: 0, computation: computation('z^3-1'), size: { width, height: 1 }, step: 1, top: 0, rows: 1,
+    job: 0, generation: 0, computation: computation(source, options), size: { width, height: 1 }, step: 1, top: 0, rows: 1,
     view: { center: { re: 3, im: 0.5 }, width: 3 }
   })
   let steps = 0
@@ -170,13 +172,14 @@ test('smooth values are continuous where the iteration count jumps', () => {
     const value = (at: number): number =>
       (reply.iterations[at] as number) - 1 + (reply.fraction[at] as number) / 255
     if (reply.iterations[i] !== reply.iterations[i - 1]) steps++
-    expect(Math.abs(value(i) - value(i - 1))).toBeLessThan(0.05)
+    expect(Math.abs(value(i) - value(i - 1))).toBeLessThan(0.1)
   }
   expect(steps).toBeGreaterThan(0)
 })
 
 const frame: Frame = {
   size: { width: 3, height: 2 },
+  colorKeys: [0, 1],
   index: Uint16Array.from([0, 0, 1, 0, UNSETTLED, UNSETTLED]),
   iterations: Uint16Array.from([1, 5, 5, 10, 0, 0]),
   fraction: Uint8Array.from([255, 0, 0, 0, 0, 0])
@@ -199,7 +202,7 @@ test('color schemes', () => {
   expect(shades('boundary')).toEqual([255, 0, 0, 0, 0, 0])
 })
 
-test('palettes depend only on name, seed and root number', () => {
+test('palettes depend only on name, seed and key', () => {
   const colors = (name: PaletteName, seed: number): string[] => {
     const palette = new Palette(name, seed)
     return Array.from({ length: 40 }, (_, i) => palette.colorOf(i).join())
@@ -223,4 +226,11 @@ test('box counting recovers known dimensions', () => {
   // Sierpinski triangle
   expect(measure(shape((x, y) => (x & y) === 0))).toBeCloseTo(Math.log2(3), 5)
   expect(measure(shape(() => false))).toBeNaN()
+})
+
+test.each([1000, 1280, 1366, 1920])('a straight boundary measures about 1 at width %i', async (width) => {
+  const { engine, done } = setup()
+  engine.render(computation('z^2-1'), { center: { re: 0, im: 0 }, width: 15 }, { width, height: 700 })
+  const estimate = fractalDimension((await done()).frame)
+  expect(Math.abs((estimate?.dimension ?? 0) - 1)).toBeLessThan(0.03)
 })

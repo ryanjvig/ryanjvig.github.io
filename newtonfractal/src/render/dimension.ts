@@ -1,4 +1,3 @@
-import { onBoundary } from './color'
 import type { Frame } from './engine'
 import type { Size } from '../core/view'
 
@@ -48,10 +47,16 @@ export function boxCountingDimension (mask: Uint8Array, size: Size): DimensionEs
 
 /** Estimates the dimension of the boundary between regions, or returns null if there is too little of it. */
 export function fractalDimension (frame: Frame): DimensionEstimate | null {
-  const { width, height } = frame.size
+  const { size: { width, height }, index } = frame
   const mask = new Uint8Array(width * height)
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) mask[y * width + x] = onBoundary(frame, x, y) ? 1 : 0
+    for (let x = 0; x < width; x++) {
+      // only look right and down: marking both sides would make a line two pixels wide, which can straddle boxes
+      const at = y * width + x
+      const differs = (x + 1 < width && index[at + 1] !== index[at]) ||
+        (y + 1 < height && index[at + width] !== index[at])
+      mask[at] = differs ? 1 : 0
+    }
   }
   return boxCountingDimension(mask, frame.size)
 }

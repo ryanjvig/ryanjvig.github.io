@@ -22,12 +22,20 @@ const image = async (page: Page): Promise<{ colors: number, print: string }> => 
     return { colors: new Set(seen).size, print: seen.join(' ') }
   })
 }
-const markerPixels = async (page: Page): Promise<number> =>
-  await page.locator('#markers').evaluate((node) => {
+/** Whether a root marker is drawn around a point of the plane, given a view centered at 0. */
+const isMarked = async (page: Page, re: number, im: number): Promise<boolean> => {
+  const width = Number(await page.inputValue('#width'))
+  return await page.locator('#markers').evaluate((node, { re, im, width }) => {
     const canvas = node as HTMLCanvasElement
-    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
-    return data.reduce((sum, value, i) => sum + Number(i % 4 === 3 && value > 0), 0)
-  })
+    const x = Math.round(canvas.width / 2 + re * canvas.width / width)
+    const y = Math.round(canvas.height / 2 - im * canvas.width / width)
+    const radius = Math.max(4, Math.min(canvas.width, canvas.height) / 120)
+    const context = canvas.getContext('2d')!
+    const drawn = (dx: number, dy: number): boolean =>
+      context.getImageData(Math.round(x + dx), Math.round(y + dy), 1, 1).data[3]! > 0
+    return !drawn(0, 0) && drawn(radius, 0) && drawn(-radius, 0) && drawn(0, radius) && drawn(0, -radius)
+  }, { re, im, width })
+}
 const openSettings = async (page: Page): Promise<void> => {
   const toggle = page.locator('#panelToggle')
   if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
@@ -220,7 +228,8 @@ test('a link restores exactly what was shared', async ({ page, context }) => {
   await page.click('#zoomIn')
   await expect(page).toHaveURL(/#f=z%5E4-1&w=7\.5&palette=pastel&roots=1$/)
   const shared = await image(page)
-  expect(await markerPixels(page)).toBeGreaterThan(0)
+  for (const [re, im] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) expect(await isMarked(page, re, im)).toBe(true)
+  expect(await isMarked(page, 0.5, 0.5)).toBe(false)
 
   const other = await context.newPage()
   await other.goto(page.url())
@@ -234,6 +243,56 @@ test('a broken link explains itself over a working image', async ({ page }) => {
   await page.goto('fractal.html#f=z^3-&w=5')
   await expect(page.locator('#functionError')).toContainText('incomplete')
   expect((await image(page)).colors).toBeGreaterThan(10)
+  // longer than it takes to record a change
+  await page.waitForTimeout(700)
+  await expect(page).toHaveURL(/#f=z\^3-&w=5$/)
+
+  await page.fill('#function', 'z^4-1')
+  await expect(page).toHaveURL(/#f=z%5E4-1&w=5$/)
+  const good = await image(page)
+  await page.evaluate(() => { location.hash = 'f=z^6-1&n=99999&palette=safe' })
+  await expect(page.locator('#iterationsError')).not.toBeEmpty()
+  await page.waitForTimeout(700)
+  await expect(page).toHaveURL(/n=99999/)
+  expect((await image(page)).print).toBe(good.print)
+})
+
+test('an example chosen right after an edit can be undone back to that edit', async ({ page }) => {
+  await openSettings(page)
+  await page.click('#zoomIn')
+  await page.fill('#function', 'z^6-1')
+  await page.getByRole('button', { name: 'Five petals' }).click()
+  if (isPhone(page)) await page.click('#panelToggle')
+  await page.click('#undo')
+  await expect(page.locator('#function')).toHaveValue('z^6-1')
+  await expect(page.locator('#width')).toHaveValue('7.5')
+  // using up the last step must not drop keyboard focus
+  await page.focus('#undo')
+  while (await page.getAttribute('#undo', 'aria-disabled') === 'false') await page.keyboard.press('Enter')
+  await expect(page.locator('#undo')).toBeFocused()
+})
+
+test('saving right after typing saves what was typed', async ({ page }) => {
+  await openSettings(page)
+  await ready(page)
+  await page.fill('#function', 'z^9-1')
+  const download = page.waitForEvent('download')
+  await page.click('#savePNG')
+  await download
+  await expect(page.locator('#status')).toContainText('9 roots')
+})
+
+test('all view buttons can be reached on a small phone held sideways', async ({ page }) => {
+  for (const size of [{ width: 667, height: 325 }, { width: 568, height: 270 }]) {
+    await page.setViewportSize(size)
+    if (await page.getAttribute('#panelToggle', 'aria-expanded') === 'true') await page.click('#panelToggle')
+    for (const id of ['zoomIn', 'zoomOut', 'zoomReset', 'undo', 'redo']) {
+      expect(await page.locator(`#${id}`).evaluate((node) => {
+        const box = node.getBoundingClientRect()
+        return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      }), `${id} at ${size.width}x${size.height}`).toBe(true)
+    }
+  }
 })
 
 test('examples, undo, redo and reset', async ({ page }) => {

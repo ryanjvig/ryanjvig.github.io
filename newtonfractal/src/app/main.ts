@@ -19,6 +19,7 @@ import type { Size, View } from '../core/view'
 import { Palette, parsePalette } from '../render/color'
 import type { WorkerLike } from '../render/engine'
 import { FractalCanvas } from './canvas'
+import type { Display } from './canvas'
 import { button, element, input, isTyping, select } from './dom'
 import { renderLarge } from './export'
 import { attachGestures } from './gestures'
@@ -58,6 +59,7 @@ export function startApp (scriptUrl: string): void {
   const history = new History()
   let settling = 0
   let exporting: AbortController | null = null
+  let saveWhenDone = false
   let frameRequest = 0
   let typing = 0
   let announcing = 0
@@ -86,10 +88,12 @@ export function startApp (scriptUrl: string): void {
             : escaping ? timing : `${roots} ${roots === 1 ? 'root' : 'roots'} · ${timing}`)
         button('calcDimension').disabled = false
         canvas.dataset.state = 'done'
+        if (saveWhenDone) void saveScreen()
       },
       onError: (message) => {
         report(`Rendering failed: ${message}. Change a setting or reload the page to try again.`)
         canvas.dataset.state = 'error'
+        saveWhenDone = false
       }
     })
 
@@ -117,7 +121,6 @@ export function startApp (scriptUrl: string): void {
   /** Draws on the next animation frame, so fast gestures don't queue up work. */
   function redraw (): void {
     if (current === null) return
-    changed()
     canvas.dataset.state = 'rendering'
     dimension.value = ''
     button('calcDimension').disabled = true
@@ -148,6 +151,7 @@ export function startApp (scriptUrl: string): void {
     applyPendingEdit()
     view = limitView(next, view, pixelSize())
     writeView()
+    changed()
     redraw()
   }
 
@@ -197,6 +201,7 @@ export function startApp (scriptUrl: string): void {
     } else if (before?.computation.key === current.computation.key) {
       return
     }
+    changed()
     redraw()
   }
 
@@ -221,13 +226,6 @@ export function startApp (scriptUrl: string): void {
   function load (state: AppState): void {
     clearTimeout(typing)
     typing = 0
-    scheme.value = state.scheme
-    palette.value = state.palette
-    seed = state.seed
-    input('smooth').checked = state.smooth
-    input('markRoots').checked = state.markRoots
-    input('isSquare').checked = state.square
-    novaColoring.value = state.novaColoring
     for (const field of textFields) input(field).value = state[field]
     const result = validate(state)
     for (const field of textFields) showError(field, result.ok ? undefined : result.errors[field])
@@ -236,18 +234,38 @@ export function startApp (scriptUrl: string): void {
       currentText = state
       view = { center: current.center, width: current.width }
       writeView()
+      // recording is left out for a broken link, which would otherwise vanish from the address bar
+      changed()
     } else if (current === null) {
-      // a broken link still gets a picture behind its error messages
+      // it still gets a picture behind its error messages
       const fallback = validate(defaults)
       if (fallback.ok) current = fallback.value
+    } else {
+      return
     }
-    showDisplay()
+    novaColoring.value = state.novaColoring
+    scheme.value = state.scheme
+    palette.value = state.palette
+    seed = state.seed
+    input('smooth').checked = state.smooth
+    input('markRoots').checked = state.markRoots
+    input('isSquare').checked = state.square
+    fractal.setDisplay(readDisplay())
     redraw()
   }
 
-  function showDisplay (): void {
+  function readDisplay (): Display {
     const state = readState()
-    fractal.setDisplay({ ...state, palette: new Palette(state.palette, state.seed) })
+    return {
+      scheme: state.scheme,
+      palette: new Palette(state.palette, state.seed),
+      smooth: state.smooth,
+      markRoots: state.markRoots
+    }
+  }
+
+  function showDisplay (): void {
+    fractal.setDisplay(readDisplay())
     changed()
   }
 
@@ -257,51 +275,67 @@ export function startApp (scriptUrl: string): void {
     settling = window.setTimeout(record, SETTLE_DELAY)
   }
 
-  function record (): void {
+  /** Makes sure recent changes can be undone, before something else replaces them. */
+  function flush (writeLink = true): void {
+    applyPendingEdit()
+    if (settling !== 0) record(writeLink)
+  }
+
+  function record (writeLink = true): void {
     clearTimeout(settling)
     settling = 0
     const link = encodeState(readState())
     history.push(link)
-    window.history.replaceState(null, '', link === '' ? location.pathname + location.search : `#${link}`)
     showHistory()
+    if (!writeLink) return
+    window.history.replaceState(null, '', link === '' ? location.pathname + location.search : `#${link}`)
   }
 
   function showHistory (): void {
-    button('undo').disabled = !history.canUndo
-    button('redo').disabled = !history.canRedo
+    // not the disabled attribute, which would drop keyboard focus when the last step is used up
+    button('undo').setAttribute('aria-disabled', String(!history.canUndo))
+    button('redo').setAttribute('aria-disabled', String(!history.canRedo))
   }
 
   function travel (direction: 'undo' | 'redo'): void {
-    applyPendingEdit()
-    if (settling !== 0) record()
+    flush()
     const link = history[direction]()
     if (link !== undefined) load(decodeState(link))
     showHistory()
   }
 
-  function save (source: HTMLCanvasElement): void {
-    source.toBlob((blob) => {
-      if (blob === null) {
-        report('The image could not be saved.')
-        return
-      }
-      const link = document.createElement('a')
-      link.download = 'fractal.png'
-      link.href = URL.createObjectURL(blob)
-      link.click()
-      setTimeout(() => { URL.revokeObjectURL(link.href) }, 60000)
-    })
+  /** Offers a canvas as a download, then releases its memory, which phones are short of. */
+  async function save (source: HTMLCanvasElement): Promise<void> {
+    const blob = await new Promise<Blob | null>((resolve) => { source.toBlob(resolve) })
+    source.width = source.height = 0
+    if (blob === null) throw new Error('the browser could not write the file')
+    const link = document.createElement('a')
+    link.download = 'fractal.png'
+    link.href = URL.createObjectURL(blob)
+    link.click()
+    setTimeout(() => { URL.revokeObjectURL(link.href) }, 60000)
+  }
+
+  async function saveScreen (): Promise<void> {
+    saveWhenDone = false
+    try {
+      await save(fractal.compose())
+    } catch (error) {
+      report(`The image could not be saved: ${(error as Error).message}.`)
+    }
   }
 
   async function saveLarge (): Promise<void> {
-    const snapshot = fractal.snapshot
-    if (snapshot === null) return
+    applyPendingEdit()
+    if (current === null) return
+    const snapshot = { computation: current.computation, view, size: pixelSize(), display: readDisplay() }
     exporting = new AbortController()
     button('saveLarge').textContent = 'Cancel'
     try {
-      save(await renderLarge(snapshot, createWorker, workers, (fraction) => {
+      const image = await renderLarge(snapshot, createWorker, workers, (fraction) => {
         status.textContent = `Drawing the large image… ${Math.floor(fraction * 100)}%`
-      }, exporting.signal))
+      }, exporting.signal)
+      await save(image)
       report('Large image saved.')
     } catch (error) {
       report(exporting.signal.aborted ? 'Large image cancelled.' : `The large image failed: ${(error as Error).message}`)
@@ -328,17 +362,20 @@ export function startApp (scriptUrl: string): void {
     control.addEventListener('change', showDisplay)
   }
   novaColoring.addEventListener('change', apply)
-  input('isSquare').addEventListener('change', redraw)
+  input('isSquare').addEventListener('change', () => {
+    changed()
+    redraw()
+  })
   button('newColors').addEventListener('click', () => {
     palette.value = 'random'
     seed = Math.floor(Math.random() * 1e6)
     showDisplay()
   })
   buildGallery(element('gallery', HTMLElement), (preset) => {
-    // keep the colors someone has chosen, which they may need to tell regions apart
+    flush()
+    // keep the appearance someone has chosen, which they may need to tell regions apart
     const { scheme, palette, seed, markRoots, square, smooth } = readState()
-    const state = decodeState(preset.link)
-    load({ ...state, scheme, palette, seed, markRoots, square, smooth: smooth || state.smooth })
+    load({ ...decodeState(preset.link), scheme, palette, seed, markRoots, square, smooth })
   })
 
   button('calcDimension').addEventListener('click', () => {
@@ -348,7 +385,10 @@ export function startApp (scriptUrl: string): void {
       : `About ${estimate.dimension.toFixed(3)}, from ${estimate.scales} box sizes`
   })
 
-  button('resetButton').addEventListener('click', () => { load(defaultState) })
+  button('resetButton').addEventListener('click', () => {
+    flush()
+    load(defaultState)
+  })
   button('undo').addEventListener('click', () => { travel('undo') })
   button('redo').addEventListener('click', () => { travel('redo') })
   document.addEventListener('keydown', (event) => {
@@ -367,7 +407,9 @@ export function startApp (scriptUrl: string): void {
       () => { report('Copying was blocked. The address bar has the same link.') })
   })
   button('savePNG').addEventListener('click', () => {
-    save(fractal.compose())
+    applyPendingEdit()
+    if (canvas.dataset.state === 'rendering') saveWhenDone = true
+    else void saveScreen()
   })
   button('saveLarge').addEventListener('click', () => {
     if (exporting === null) void saveLarge()
@@ -387,6 +429,10 @@ export function startApp (scriptUrl: string): void {
 
   startPanel()
   new ResizeObserver(redraw).observe(stage)
-  window.addEventListener('hashchange', () => { load(decodeState(location.hash.slice(1))) })
+  window.addEventListener('hashchange', () => {
+    // the address bar already holds the new link
+    flush(false)
+    load(decodeState(location.hash.slice(1)))
+  })
   load(decodeState(location.hash.slice(1)))
 }

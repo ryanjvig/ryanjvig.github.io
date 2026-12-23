@@ -67,6 +67,8 @@ export function chooseArithmetic (fn: Node, settings: IterationSettings): Arithm
 /** Where a quantity going from `before` to `after` passed `limit`, on a log scale. */
 const crossing = `
 function crossing (before, after, limit) {
+  // over the limit from the very start, which is as far as the next iteration can begin
+  if (before < 0) return 255
   const t = Math.log(before / limit) / Math.log(before / Math.max(after, 1e-300))
   return t > 0 ? Math.round(255 * Math.min(1, t)) : 0
 }`

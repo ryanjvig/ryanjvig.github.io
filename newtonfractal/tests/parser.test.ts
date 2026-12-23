@@ -38,7 +38,7 @@ describe('functions agree with math.js', () => {
 test.each([
   ['zsin(z)', 'z*sin(z)'], ['2zz', '2*z*z'], ['z(z+1)', 'z*(z+1)'], ['(z+1)(z-1)', 'z^2-1'],
   ['3iz', '3*i*z'], ['z³−1', 'z^3-1'], ['z**3 - 1', 'z^3-1'], ['ln(z)', 'log(z)'], ['πz', 'pi*z'],
-  ['SIN(Z)', 'sin(z)'], ['z·2', '2z'], ['1/2z', 'z/2'], ['z^12', 'z¹²']
+  ['SIN(Z)', 'sin(z)'], ['z·2', '2z'], ['1/2z', 'z/2'], ['z^1/2', 'z/2'], ['e^2z', 'e*e*z'], ['z^12', 'z¹²']
 ])('%s means %s', (a, b) => {
   for (const z of points) {
     const [left, right] = [evaluate(parseFunction(a), z), evaluate(parseFunction(b), z)]

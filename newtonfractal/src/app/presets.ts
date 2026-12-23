@@ -1,5 +1,5 @@
 import { colorRows, Palette } from '../render/color'
-import { createTileHandler } from '../render/tile'
+import { createTileHandler, RootRegistry } from '../render/tile'
 import { contextOf } from './canvas'
 import { validate } from './settings'
 import { decodeState } from './state'
@@ -19,7 +19,7 @@ export const presets: readonly Preset[] = [
   { name: 'Rational', link: 'f=(z^3-1)/(z^3%2B1)&w=4' },
   { name: 'Sine squared', link: 'f=sin(z^2)-1&w=6' },
   { name: 'Exponential', link: 'f=e^(z^2)-z&w=5' },
-  { name: 'Nova', link: 'f=z^3-1&w=4&nova=0.5&smooth=1' }
+  { name: 'Nova', link: 'f=z^3-1&w=4&nova=0.5' }
 ]
 
 const THUMBNAIL = { width: 144, height: 96 }
@@ -32,9 +32,13 @@ function drawThumbnail (canvas: HTMLCanvasElement, preset: Preset): void {
   const reply = createTileHandler()({
     job: 0, generation: 0, computation, view: { center, width }, size: THUMBNAIL, step: 1, top: 0, rows: THUMBNAIL.height
   })
+  // the same registry as the full picture, so that both get the same colors
+  const registry = new RootRegistry(computation)
+  const numbers = registry.addAll(reply.newRoots)
+  const index = reply.index.map((root) => numbers[root] ?? root)
   const image = new ImageData(THUMBNAIL.width, THUMBNAIL.height)
   const coloring = { scheme: state.scheme, palette: new Palette(state.palette, state.seed), smooth: state.smooth }
-  colorRows({ ...reply, size: THUMBNAIL }, 0, THUMBNAIL.height, coloring, computation.settings.maxIterations, image.data)
+  colorRows({ ...reply, index, colorKeys: registry.colorKeys, size: THUMBNAIL }, 0, THUMBNAIL.height, coloring, computation.settings.maxIterations, image.data)
   contextOf(canvas).putImageData(image, 0, 0)
 }
 

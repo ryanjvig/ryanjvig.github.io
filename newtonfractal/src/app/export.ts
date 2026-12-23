@@ -1,4 +1,3 @@
-import type { Complex } from '../core/complex'
 import type { Size } from '../core/view'
 import { colorRows } from '../render/color'
 import { Engine } from '../render/engine'
@@ -17,7 +16,6 @@ export function exportSize ({ width, height }: Size): Size {
 
 export interface Snapshot extends Shown {
   readonly display: Display
-  readonly roots: readonly Complex[]
 }
 
 /** Renders an image again at a larger size, away from the screen. Rejects if stopped through `signal`. */
@@ -25,7 +23,7 @@ export async function renderLarge (
   snapshot: Snapshot, createWorker: () => WorkerLike, workers: number,
   onProgress: (fraction: number) => void, signal: AbortSignal
 ): Promise<HTMLCanvasElement> {
-  const { computation, view, display, roots } = snapshot
+  const { computation, view, display } = snapshot
   const size = exportSize(snapshot.size)
   const canvas = document.createElement('canvas')
   canvas.width = size.width
@@ -58,8 +56,7 @@ export async function renderLarge (
         },
         onError: (message) => { reject(new Error(message)) }
       })
-      // the same root numbers give the same colors as on screen
-      engine.render(computation, view, size, roots)
+      engine.render(computation, view, size)
     })
   } finally {
     (engine as Engine | null)?.destroy()

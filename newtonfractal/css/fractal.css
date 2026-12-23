@@ -60,10 +60,17 @@
 }
 .zoom button:last-child { border-bottom: 0; }
 .zoom button:hover { color: var(--accent); }
-.zoom button:disabled { color: #a3a3a3; cursor: default; }
+.zoom button[aria-disabled="true"] { color: #a3a3a3; cursor: default; }
 
 .visualizer :is(button, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .zoom button:focus-visible { outline-offset: -4px; }
+
+/* a column of five buttons is taller than what a phone on its side has left */
+@media (max-height: 400px) {
+  .zoom { grid-auto-flow: column; }
+  .zoom button { border-bottom: 0; border-right: 1px solid var(--line); }
+  .zoom button:last-child { border-right: 0; }
+}
 
 /* ---------- panel ---------- */
 

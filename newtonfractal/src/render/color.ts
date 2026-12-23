@@ -50,15 +50,16 @@ function noise (seed: number, n: number): number {
   return ((x ^ (x >>> 15)) >>> 0) / 2 ** 32
 }
 
-/** Gives each root a color that depends only on the palette, the seed and the root's number. */
+/** Turns color keys into colors. The same name, seed and key always give the same color. */
 export class Palette {
-  private readonly colors: Rgb[] = []
+  private readonly colors = new Map<number, Rgb>()
 
   constructor (readonly name: PaletteName, readonly seed: number) {}
 
-  colorOf (root: number): Rgb {
-    while (this.colors.length <= root) this.colors.push(this.make(this.colors.length))
-    return this.colors[root] as Rgb
+  colorOf (key: number): Rgb {
+    let color = this.colors.get(key)
+    if (color === undefined) this.colors.set(key, color = this.make(key))
+    return color
   }
 
   private make (n: number): Rgb {
@@ -111,7 +112,7 @@ export function colorRows (
         if (scheme === 'grayscale') {
           r = g = b = 255 * shade
         } else {
-          const color = palette.colorOf(root)
+          const color = palette.colorOf(frame.colorKeys[root] as number)
           r = color[0] * shade
           g = color[1] * shade
           b = color[2] * shade
