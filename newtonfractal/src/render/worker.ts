@@ -12,7 +12,7 @@ export function startWorker (scope: WorkerScope): void {
   scope.onmessage = ({ data }) => {
     try {
       const reply = compute(data)
-      scope.postMessage(reply, [reply.index.buffer, reply.iterations.buffer])
+      scope.postMessage(reply, [reply.index.buffer, reply.iterations.buffer, reply.fraction.buffer])
     } catch (error) {
       scope.postMessage({ error: error instanceof Error ? error.message : String(error) })
     }

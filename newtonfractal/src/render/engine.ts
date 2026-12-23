@@ -1,6 +1,7 @@
+import type { Complex } from '../core/complex'
 import type { RootTable } from '../core/roots'
 import type { Size, View } from '../core/view'
-import { gridSize, PENDING, rootTableFor, UNSETTLED } from './tile'
+import { gridSize, PENDING, referenceRoots, rootTableFor, UNSETTLED } from './tile'
 import type { Computation, TileFailure, TileReply, TileRequest } from './tile'
 
 /** Results for a grid of points, kept so that colors can change without computing anything again. */
@@ -9,14 +10,15 @@ export interface Frame {
   /** Which root each point reached, or UNSETTLED or PENDING. */
   readonly index: Uint16Array
   readonly iterations: Uint16Array
+  /** Position within the last iteration, from 0 to 255. */
+  readonly fraction: Uint8Array
 }
 
 export interface RenderStats {
   readonly milliseconds: number
   readonly pixels: number
+  /** How many different roots points in this image reached. */
   readonly roots: number
-  /** Whether any point settled at all. */
-  readonly settled: boolean
 }
 
 export interface EngineListener {
@@ -65,7 +67,7 @@ export class Engine {
   private remaining = 0
   private failures = 0
   private startedAt = 0
-  private settled = false
+  private readonly seen = new Set<number>()
   private completedRows = 0
 
   constructor (
@@ -77,19 +79,33 @@ export class Engine {
       { worker: createWorker(), request: null, generation: -1, roots: [], dead: false }))
   }
 
-  get rootCount (): number {
-    return this.table?.roots.length ?? 0
+  /** Every root found so far, in the order of the numbers used in frames. */
+  get roots (): readonly Complex[] {
+    return this.table?.roots ?? []
   }
 
-  render (computation: Computation, view: View, size: Size): void {
+  /** Stops all work for good. */
+  destroy (): void {
+    this.cancel()
+    for (const slot of this.slots) {
+      slot.worker.onmessage = null
+      slot.worker.onerror = null
+      slot.worker.terminate()
+      slot.request = null
+    }
+  }
+
+  /** `knownRoots` fixes the numbers of roots found by an earlier render of the same computation. */
+  render (computation: Computation, view: View, size: Size, knownRoots?: readonly Complex[]): void {
     this.cancel()
     if (computation.key !== this.computation?.key) {
       this.generation++
       this.table = rootTableFor(computation)
+      for (const root of knownRoots ?? referenceRoots(computation)) this.table.indexOf(root.re, root.im)
     }
     this.computation = computation
     this.failures = 0
-    this.settled = false
+    this.seen.clear()
     this.startedAt = performance.now()
     const grid = gridSize(size, PREVIEW_STEP)
     this.preview = createFrame(grid)
@@ -216,12 +232,15 @@ export class Engine {
 
   private store (frame: Frame, slot: Slot, request: TileRequest, reply: TileReply): void {
     const start = request.top * frame.size.width
+    for (const local of new Set(reply.index)) {
+      if (local !== UNSETTLED) this.seen.add(slot.roots[local] as number)
+    }
     for (let i = 0; i < reply.index.length; i++) {
       const local = reply.index[i] as number
-      if (local !== UNSETTLED) this.settled = true
       frame.index[start + i] = local === UNSETTLED ? UNSETTLED : slot.roots[local] as number
     }
     frame.iterations.set(reply.iterations, start)
+    frame.fraction.set(reply.fraction, start)
   }
 
   private finishPreview (): void {
@@ -261,13 +280,12 @@ export class Engine {
     this.listener.onDone(frame, {
       milliseconds: performance.now() - this.startedAt,
       pixels: size.width * size.height,
-      roots: this.rootCount,
-      settled: this.settled
+      roots: this.seen.size
     })
   }
 }
 
 function createFrame (size: Size): Frame {
   const length = size.width * size.height
-  return { size, index: new Uint16Array(length).fill(PENDING), iterations: new Uint16Array(length) }
+  return { size, index: new Uint16Array(length).fill(PENDING), iterations: new Uint16Array(length), fraction: new Uint8Array(length) }
 }

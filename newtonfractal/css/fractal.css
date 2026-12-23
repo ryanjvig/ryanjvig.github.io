@@ -25,6 +25,7 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
+#markers { position: absolute; display: block; pointer-events: none; }
 #canvas:active { cursor: grabbing; }
 #canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 
@@ -53,10 +54,13 @@
   background: var(--bg);
   color: var(--ink);
   font: 20px/1 var(--sans);
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
 .zoom button:last-child { border-bottom: 0; }
 .zoom button:hover { color: var(--accent); }
+.zoom button:disabled { color: #a3a3a3; cursor: default; }
 
 .visualizer :is(button, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .zoom button:focus-visible { outline-offset: -4px; }
@@ -158,6 +162,20 @@
   .for-touch { display: block; }
   .for-mouse { display: none; }
 }
+
+#gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px 0 12px; }
+#gallery button {
+  padding: 0 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font: 12px/1.3 var(--sans);
+  cursor: pointer;
+}
+#gallery button:hover { color: var(--accent); border-color: var(--accent); }
+#gallery canvas { display: block; width: 100%; aspect-ratio: 3 / 2; margin-bottom: 4px; background: var(--panel); }
 
 /* ---------- phones: bottom sheet ---------- */
 

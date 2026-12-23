@@ -16,27 +16,26 @@
  */
 import { zoomAt } from '../core/view'
 import type { Size, View } from '../core/view'
+import { Palette, parsePalette } from '../render/color'
 import type { WorkerLike } from '../render/engine'
 import { FractalCanvas } from './canvas'
+import { button, element, input, isTyping, select } from './dom'
+import { renderLarge } from './export'
 import { attachGestures } from './gestures'
+import { startPanel } from './panel'
+import { buildGallery } from './presets'
 import {
   defaults, defaultView, formatView, limitView, parseColorScheme, precisionLimit, textFields, validate
 } from './settings'
 import type { FieldError, RawSettings, TextField, ValidSettings } from './settings'
+import { decodeState, defaultState, encodeState, exactView, History } from './state'
+import type { AppState } from './state'
 
 const TYPING_DELAY = 300
 /** Enough for sharp phone and laptop screens without making a 5K display compute every pixel. */
 const MAX_PIXELS = 6e6
-const PHONE = '(max-width: 700px)'
-
-function element <T extends HTMLElement> (id: string, type: new () => T): T {
-  const found = document.getElementById(id)
-  if (!(found instanceof type)) throw new Error(`Missing #${id}`)
-  return found
-}
-
-const input = (id: string): HTMLInputElement => element(id, HTMLInputElement)
-const button = (id: string): HTMLButtonElement => element(id, HTMLButtonElement)
+/** How long things must be still before they become an undo step and a link. */
+const SETTLE_DELAY = 400
 
 export function startApp (scriptUrl: string): void {
   const stage = element('stage', HTMLElement)
@@ -44,32 +43,43 @@ export function startApp (scriptUrl: string): void {
   const form = element('settings', HTMLFormElement)
   const status = element('status', HTMLElement)
   const announcement = element('announcement', HTMLElement)
-  const scheme = element('colorScheme', HTMLSelectElement)
-  const novaColoring = element('novaColoring', HTMLSelectElement)
+  const scheme = select('colorScheme')
+  const palette = select('palette')
+  const novaColoring = select('novaColoring')
   const dimension = element('dimension', HTMLOutputElement)
 
   let view: View = defaultView
   /** What the center and width fields say for the current view. */
   let writtenView = formatView(view)
+  /** The last valid settings, and the text they came from. */
   let current: ValidSettings | null = null
+  let currentText: RawSettings = defaults
+  let seed = defaultState.seed
+  const history = new History()
+  let settling = 0
+  let exporting: AbortController | null = null
   let frameRequest = 0
   let typing = 0
   let announcing = 0
 
+  // the same file runs as page script and as worker, so the two can never be different versions
+  const createWorker = (): WorkerLike => new Worker(scriptUrl, { type: 'module' }) as WorkerLike
+  const workers = Math.min(10, Math.max(2, (navigator.hardwareConcurrency || 4) - 1))
+
   const fractal = new FractalCanvas(
     canvas,
-    // the same file runs as page script and as worker, so the two can never be different versions
-    () => new Worker(scriptUrl, { type: 'module' }) as WorkerLike,
-    Math.min(10, Math.max(2, (navigator.hardwareConcurrency || 4) - 1)),
+    element('markers', HTMLCanvasElement),
+    createWorker,
+    workers,
     {
       onProgress: (fraction) => {
-        if (fraction < 1) status.textContent = `Rendering… ${Math.floor(fraction * 100)}%`
+        if (fraction < 1 && exporting === null) status.textContent = `Rendering… ${Math.floor(fraction * 100)}%`
       },
-      onDone: ({ milliseconds, pixels, roots, settled }) => {
+      onDone: ({ milliseconds, pixels, roots }) => {
         const speed = (pixels / milliseconds / 1000).toPrecision(2)
         const timing = `${(milliseconds / 1000).toFixed(2)} s · ${speed} M pixels/s`
         const escaping = current?.computation.settings.stopOn === 'escape'
-        report(!settled
+        report(roots === 0
           ? `No point ${escaping ? 'escaped' : 'converged'}. Try more iterations or a different view.`
           : view.width < precisionLimit(view, pixelSize())
             ? 'This is past the limit of number precision, so the image will look blocky.'
@@ -107,6 +117,7 @@ export function startApp (scriptUrl: string): void {
   /** Draws on the next animation frame, so fast gestures don't queue up work. */
   function redraw (): void {
     if (current === null) return
+    changed()
     canvas.dataset.state = 'rendering'
     dimension.value = ''
     button('calcDimension').disabled = true
@@ -115,8 +126,10 @@ export function startApp (scriptUrl: string): void {
       frameRequest = 0
       if (current === null) return
       const { width, height } = cssSize()
-      canvas.style.width = `${width}px`
-      canvas.style.height = `${height}px`
+      for (const layer of [canvas, element('markers', HTMLCanvasElement)]) {
+        layer.style.width = `${width}px`
+        layer.style.height = `${height}px`
+      }
       status.textContent = 'Rendering…'
       fractal.show(current.computation, view, pixelSize())
     })
@@ -171,6 +184,7 @@ export function startApp (scriptUrl: string): void {
     if (!result.ok) return
     const before = current
     current = result.value
+    currentText = readFields()
     // the fields show rounded values, so only replace the exact ones if they were edited
     const centerEdited = input('center').value !== writtenView.center
     const widthEdited = input('width').value !== writtenView.width
@@ -190,6 +204,113 @@ export function startApp (scriptUrl: string): void {
     if (typing !== 0) apply()
   }
 
+  /** What is being shown, which leaves out any fields that currently have mistakes in them. */
+  function readState (): AppState {
+    return {
+      ...currentText,
+      ...exactView(view),
+      scheme: parseColorScheme(scheme.value),
+      palette: parsePalette(palette.value),
+      seed,
+      smooth: input('smooth').checked,
+      markRoots: input('markRoots').checked,
+      square: input('isSquare').checked
+    }
+  }
+
+  function load (state: AppState): void {
+    clearTimeout(typing)
+    typing = 0
+    scheme.value = state.scheme
+    palette.value = state.palette
+    seed = state.seed
+    input('smooth').checked = state.smooth
+    input('markRoots').checked = state.markRoots
+    input('isSquare').checked = state.square
+    novaColoring.value = state.novaColoring
+    for (const field of textFields) input(field).value = state[field]
+    const result = validate(state)
+    for (const field of textFields) showError(field, result.ok ? undefined : result.errors[field])
+    if (result.ok) {
+      current = result.value
+      currentText = state
+      view = { center: current.center, width: current.width }
+      writeView()
+    } else if (current === null) {
+      // a broken link still gets a picture behind its error messages
+      const fallback = validate(defaults)
+      if (fallback.ok) current = fallback.value
+    }
+    showDisplay()
+    redraw()
+  }
+
+  function showDisplay (): void {
+    const state = readState()
+    fractal.setDisplay({ ...state, palette: new Palette(state.palette, state.seed) })
+    changed()
+  }
+
+  /** Records the state as an undo step and in the address bar, once things have settled. */
+  function changed (): void {
+    clearTimeout(settling)
+    settling = window.setTimeout(record, SETTLE_DELAY)
+  }
+
+  function record (): void {
+    clearTimeout(settling)
+    settling = 0
+    const link = encodeState(readState())
+    history.push(link)
+    window.history.replaceState(null, '', link === '' ? location.pathname + location.search : `#${link}`)
+    showHistory()
+  }
+
+  function showHistory (): void {
+    button('undo').disabled = !history.canUndo
+    button('redo').disabled = !history.canRedo
+  }
+
+  function travel (direction: 'undo' | 'redo'): void {
+    applyPendingEdit()
+    if (settling !== 0) record()
+    const link = history[direction]()
+    if (link !== undefined) load(decodeState(link))
+    showHistory()
+  }
+
+  function save (source: HTMLCanvasElement): void {
+    source.toBlob((blob) => {
+      if (blob === null) {
+        report('The image could not be saved.')
+        return
+      }
+      const link = document.createElement('a')
+      link.download = 'fractal.png'
+      link.href = URL.createObjectURL(blob)
+      link.click()
+      setTimeout(() => { URL.revokeObjectURL(link.href) }, 60000)
+    })
+  }
+
+  async function saveLarge (): Promise<void> {
+    const snapshot = fractal.snapshot
+    if (snapshot === null) return
+    exporting = new AbortController()
+    button('saveLarge').textContent = 'Cancel'
+    try {
+      save(await renderLarge(snapshot, createWorker, workers, (fraction) => {
+        status.textContent = `Drawing the large image… ${Math.floor(fraction * 100)}%`
+      }, exporting.signal))
+      report('Large image saved.')
+    } catch (error) {
+      report(exporting.signal.aborted ? 'Large image cancelled.' : `The large image failed: ${(error as Error).message}`)
+    } finally {
+      exporting = null
+      button('saveLarge').textContent = 'Save large PNG'
+    }
+  }
+
   form.addEventListener('input', (event) => {
     if (event.target instanceof HTMLInputElement && event.target.type === 'text') {
       clearTimeout(typing)
@@ -203,13 +324,21 @@ export function startApp (scriptUrl: string): void {
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
   })
 
-  scheme.addEventListener('change', () => { fractal.setScheme(parseColorScheme(scheme.value)) })
+  for (const control of [scheme, palette, input('smooth'), input('markRoots')]) {
+    control.addEventListener('change', showDisplay)
+  }
   novaColoring.addEventListener('change', apply)
-  input('fixedColors').addEventListener('change', () => { fractal.setFixedColors(input('fixedColors').checked) })
   input('isSquare').addEventListener('change', redraw)
-  button('rerollColors').addEventListener('click', () => {
-    input('fixedColors').checked = false
-    fractal.setFixedColors(false)
+  button('newColors').addEventListener('click', () => {
+    palette.value = 'random'
+    seed = Math.floor(Math.random() * 1e6)
+    showDisplay()
+  })
+  buildGallery(element('gallery', HTMLElement), (preset) => {
+    // keep the colors someone has chosen, which they may need to tell regions apart
+    const { scheme, palette, seed, markRoots, square, smooth } = readState()
+    const state = decodeState(preset.link)
+    load({ ...state, scheme, palette, seed, markRoots, square, smooth: smooth || state.smooth })
   })
 
   button('calcDimension').addEventListener('click', () => {
@@ -219,32 +348,30 @@ export function startApp (scriptUrl: string): void {
       : `About ${estimate.dimension.toFixed(3)}, from ${estimate.scales} box sizes`
   })
 
-  button('resetButton').addEventListener('click', () => {
-    for (const field of textFields) input(field).value = defaults[field]
-    writtenView = formatView(defaultView)
-    novaColoring.value = defaults.novaColoring
-    scheme.value = 'color'
-    input('fixedColors').checked = true
-    input('isSquare').checked = false
-    view = defaultView
-    apply()
-    fractal.setScheme('color')
-    fractal.setFixedColors(true)
-    redraw()
+  button('resetButton').addEventListener('click', () => { load(defaultState) })
+  button('undo').addEventListener('click', () => { travel('undo') })
+  button('redo').addEventListener('click', () => { travel('redo') })
+  document.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || isTyping(event)) return
+    const key = event.key.toLowerCase()
+    if (key !== 'z' && key !== 'y') return
+    event.preventDefault()
+    travel(key === 'y' || event.shiftKey ? 'redo' : 'undo')
   })
 
+  button('copyLink').addEventListener('click', () => {
+    applyPendingEdit()
+    record()
+    navigator.clipboard.writeText(location.href).then(
+      () => { report('Link copied.') },
+      () => { report('Copying was blocked. The address bar has the same link.') })
+  })
   button('savePNG').addEventListener('click', () => {
-    canvas.toBlob((blob) => {
-      if (blob === null) {
-        report('The image could not be saved.')
-        return
-      }
-      const link = document.createElement('a')
-      link.download = 'fractal.png'
-      link.href = URL.createObjectURL(blob)
-      link.click()
-      setTimeout(() => { URL.revokeObjectURL(link.href) }, 60000)
-    })
+    save(fractal.compose())
+  })
+  button('saveLarge').addEventListener('click', () => {
+    if (exporting === null) void saveLarge()
+    else exporting.abort()
   })
 
   const zoomCenter = (factor: number): void => {
@@ -260,55 +387,6 @@ export function startApp (scriptUrl: string): void {
 
   startPanel()
   new ResizeObserver(redraw).observe(stage)
-  // browsers may restore edited fields on reload; start from what is actually shown
-  fractal.setScheme(parseColorScheme(scheme.value))
-  fractal.setFixedColors(input('fixedColors').checked)
-  apply()
-  if (current === null) {
-    const fallback = validate(defaults)
-    if (fallback.ok) current = fallback.value
-    redraw()
-  }
-}
-
-/** The settings are a side panel on wide screens and a bottom sheet on phones. */
-function startPanel (): void {
-  const toggle = button('panelToggle')
-  const phone = window.matchMedia(PHONE)
-  let open = true
-  const setOpen = (next: boolean): void => {
-    open = next
-    document.body.classList.toggle('panel-open', open)
-    toggle.setAttribute('aria-expanded', String(open))
-    toggle.textContent = open ? 'Hide settings' : 'Settings'
-  }
-  const setDefault = (): void => { setOpen(!phone.matches && window.innerHeight > 500) }
-  setDefault()
-  phone.addEventListener('change', setDefault)
-
-  let swipeStart: number | null = null
-  let swiped = false
-  const header = element('panelHeader', HTMLElement)
-  header.addEventListener('pointerdown', (event) => {
-    swiped = false
-    swipeStart = phone.matches ? event.clientY : null
-  })
-  window.addEventListener('pointerup', (event) => {
-    if (swipeStart !== null && Math.abs(event.clientY - swipeStart) > 24) {
-      swiped = true
-      setOpen(event.clientY < swipeStart)
-    }
-    swipeStart = null
-  })
-  toggle.addEventListener('click', () => {
-    if (!swiped) setOpen(!open)
-    swiped = false
-  })
-  document.addEventListener('keydown', (event) => {
-    const isTyping = event.target instanceof HTMLInputElement && event.target.type === 'text'
-    if (event.shiftKey && event.code === 'Space' && !isTyping) {
-      event.preventDefault()
-      setOpen(!open)
-    }
-  })
+  window.addEventListener('hashchange', () => { load(decodeState(location.hash.slice(1))) })
+  load(decodeState(location.hash.slice(1)))
 }

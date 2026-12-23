@@ -3,6 +3,7 @@ import { parseFunction } from '../src/core/parser'
 import { defaultIteration } from '../src/core/kernel'
 import type { IterationSettings } from '../src/core/kernel'
 import { colorRows, Palette } from '../src/render/color'
+import type { ColorScheme, PaletteName } from '../src/render/color'
 import { boxCountingDimension } from '../src/render/dimension'
 import { Engine } from '../src/render/engine'
 import type { Frame, RenderStats, WorkerLike } from '../src/render/engine'
@@ -54,7 +55,7 @@ test('a render covers every pixel, whatever order the tiles arrive in', async ()
   const { frame, stats } = await done()
   expect(calls.previews).toBe(1)
   expect(frame.index.includes(PENDING)).toBe(false)
-  expect(stats).toMatchObject({ roots: 3, pixels: 101 * 67, settled: true })
+  expect(stats).toMatchObject({ roots: 3, pixels: 101 * 67 })
 
   // the same image from one worker in one piece
   const whole = createTileHandler()({
@@ -133,17 +134,56 @@ test('escaping points share one region, and a function without roots settles now
   engine.render(computation('z^3-1', { stopOn: 'escape', offset: { re: 0.1, im: 0 } }), view, size)
   expect((await done()).stats.roots).toBeLessThanOrEqual(1)
   engine.render(computation('e^z'), view, size)
-  expect((await done()).stats.settled).toBe(false)
+  expect((await done()).stats.roots).toBe(0)
+})
+
+test('root numbers do not depend on where someone looked first', async () => {
+  const direct = setup()
+  direct.engine.render(computation('z^7-1'), view, size)
+  const expected = (await direct.done()).frame.index
+  const wandering = setup()
+  wandering.engine.render(computation('z^7-1'), { center: { re: -3, im: 2 }, width: 0.5 }, size)
+  await wandering.done()
+  wandering.engine.render(computation('z^7-1'), view, size)
+  expect((await wandering.done()).frame.index).toEqual(expected)
+})
+
+test('known roots keep their numbers in a new engine', async () => {
+  const first = setup()
+  first.engine.render(computation('z^5-1'), view, size)
+  await first.done()
+  const roots = [...first.engine.roots].reverse()
+  const second = setup()
+  second.engine.render(computation('z^5-1'), view, { width: 333, height: 200 }, roots)
+  await second.done()
+  expect(second.engine.roots).toEqual(roots)
+})
+
+test('smooth values are continuous where the iteration count jumps', () => {
+  const width = 4000
+  const reply = createTileHandler()({
+    job: 0, generation: 0, computation: computation('z^3-1'), size: { width, height: 1 }, step: 1, top: 0, rows: 1,
+    view: { center: { re: 3, im: 0.5 }, width: 3 }
+  })
+  let steps = 0
+  for (let i = 1; i < width; i++) {
+    const value = (at: number): number =>
+      (reply.iterations[at] as number) - 1 + (reply.fraction[at] as number) / 255
+    if (reply.iterations[i] !== reply.iterations[i - 1]) steps++
+    expect(Math.abs(value(i) - value(i - 1))).toBeLessThan(0.05)
+  }
+  expect(steps).toBeGreaterThan(0)
 })
 
 const frame: Frame = {
   size: { width: 3, height: 2 },
   index: Uint16Array.from([0, 0, 1, 0, UNSETTLED, UNSETTLED]),
-  iterations: Uint16Array.from([1, 5, 5, 10, 0, 0])
+  iterations: Uint16Array.from([1, 5, 5, 10, 0, 0]),
+  fraction: Uint8Array.from([255, 0, 0, 0, 0, 0])
 }
-const paint = (scheme: Parameters<typeof colorRows>[3], palette = new Palette()): number[][] => {
+const paint = (scheme: ColorScheme, smooth = false): number[][] => {
   const out = new Uint8ClampedArray(24)
-  colorRows(frame, 0, 2, scheme, palette, 10, out)
+  colorRows(frame, 0, 2, { scheme, palette: new Palette('contrast', 0), smooth }, 10, out)
   return Array.from({ length: 6 }, (_, i) => [...out.slice(i * 4, i * 4 + 4)])
 }
 
@@ -152,16 +192,24 @@ test('color schemes', () => {
   expect(color[0]).toEqual([174, 0, 29, 255])
   expect(color[4]).toEqual([0, 0, 0, 255])
   expect(paint('grayscale')[1]).toEqual([128, 128, 128, 255])
-  const shades = (scheme: Parameters<typeof paint>[0]): number[] => paint(scheme).map((c) => c[0] as number)
+  expect(paint('grayscale', true)[0]).toEqual(paint('grayscale')[0])
+  expect(paint('grayscale', true)[1]).toEqual([153, 153, 153, 255])
+  const shades = (scheme: ColorScheme): number[] => paint(scheme).map((c) => c[0] as number)
   expect(shades('pureBoundary')).toEqual([255, 0, 0, 0, 0, 0])
   expect(shades('boundary')).toEqual([255, 0, 0, 0, 0, 0])
 })
 
-test('random colors differ from the high contrast ones and are remembered', () => {
-  const palette = new Palette(() => 0.5)
-  expect(palette.colorOf(1)).toEqual([166, 189, 215])
-  palette.reset(false)
-  expect(palette.colorOf(1)).toEqual([128, 128, 128])
+test('palettes depend only on name, seed and root number', () => {
+  const colors = (name: PaletteName, seed: number): string[] => {
+    const palette = new Palette(name, seed)
+    return Array.from({ length: 40 }, (_, i) => palette.colorOf(i).join())
+  }
+  for (const name of ['contrast', 'safe', 'pastel', 'spectrum', 'random'] as const) {
+    expect(colors(name, 7)).toEqual(colors(name, 7))
+    expect(new Set(colors(name, 7)).size).toBe(40)
+  }
+  expect(new Palette('contrast', 0).colorOf(1)).toEqual([166, 189, 215])
+  expect(colors('random', 7)).not.toEqual(colors('random', 8))
 })
 
 test('box counting recovers known dimensions', () => {

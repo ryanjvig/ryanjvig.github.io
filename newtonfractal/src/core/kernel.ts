@@ -35,15 +35,18 @@ export interface Samples {
   readonly im: Float64Array
   /** Iterations used, or 0 if the point never converged (or escaped). */
   readonly iterations: Uint16Array
-  /** Squared size of the last step (or of f, when stopping on escape). Allows smooth shading. */
-  readonly residual: Float64Array
+  /**
+   * How far through its last iteration a point crossed the limit, from 0 to 255. Shading by
+   * iterations - 1 + fraction / 255 has no visible bands.
+   */
+  readonly fraction: Uint8Array
 }
 
 export const createSamples = (length: number): Samples => ({
   re: new Float64Array(length),
   im: new Float64Array(length),
   iterations: new Uint16Array(length),
-  residual: new Float64Array(length)
+  fraction: new Uint8Array(length)
 })
 
 /** Iterates `count` points starting at x0 + yi and spaced dx apart, writing from index `at`. */
@@ -61,8 +64,16 @@ export function chooseArithmetic (fn: Node, settings: IterationSettings): Arithm
   return real ? 'slice' : 'quaternion'
 }
 
+/** Where a quantity going from `before` to `after` passed `limit`, on a log scale. */
+const crossing = `
+function crossing (before, after, limit) {
+  const t = Math.log(before / limit) / Math.log(before / Math.max(after, 1e-300))
+  return t > 0 ? Math.round(255 * Math.min(1, t)) : 0
+}`
+
 export function kernelSource (fn: Node, settings: IterationSettings, arithmetic: Arithmetic): string {
   const { maxIterations, tolerance, scalar, offset, stopOn, escapeRadius, quaternion } = settings
+  const limit = stopOn === 'escape' ? escapeRadius * escapeRadius : tolerance * tolerance
   const emit = new Emitter()
   const algebra = arithmetic === 'quaternion' ? new QuaternionAlgebra(emit) : new ComplexAlgebra(emit)
   const z: Value = arithmetic === 'quaternion' ? ['z0', 'z1', 'z2', 'z3'] : ['z0', 'z1']
@@ -77,7 +88,8 @@ export function kernelSource (fn: Node, settings: IterationSettings, arithmetic:
   const isZero = value.map((v) => `${v} === 0`).join(' && ')
   const escapeTest = stopOn === 'escape'
     ? `residual = ${algebra.normSquared(value)}
-      if (!(residual <= ${escapeRadius * escapeRadius})) { stopped = true; break }`
+      if (!(residual <= ${limit})) { stopped = true; break }
+      previous = residual`
     : ''
   const evaluateLines = emit.lines.splice(0)
 
@@ -91,7 +103,7 @@ export function kernelSource (fn: Node, settings: IterationSettings, arithmetic:
   const moved = algebra.normSquared(change)
   // steps shrink towards a root but grow away from a pole, where they can also be tiny
   const convergeTest = stopOn === 'convergence'
-    ? `if (residual < ${tolerance * tolerance} && residual <= previous) { stopped = true; break }
+    ? `if (residual < ${limit} && residual <= previous) { stopped = true; break }
       if (!(residual < Infinity)) break
       previous = residual`
     : ''
@@ -105,8 +117,9 @@ export function kernelSource (fn: Node, settings: IterationSettings, arithmetic:
 
   return `'use strict'
 ${runtime}
+${crossing}
 return function kernel (x0, dx, y, count, out, at) {
-  const { re, im, iterations, residual: residuals } = out
+  const { re, im, iterations, fraction } = out
   for (let p = 0; p < count; p++) {
     const x = x0 + p * dx
     ${start.map((s, i) => `let z${i} = ${s}`).join('\n    ')}
@@ -123,7 +136,7 @@ return function kernel (x0, dx, y, count, out, at) {
     re[at + p] = z0
     im[at + p] = ${imaginary}
     iterations[at + p] = stopped ? n : 0
-    residuals[at + p] = residual
+    fraction[at + p] = stopped ? crossing(previous, residual, ${limit}) : 0
   }
 }`
 }

@@ -1,4 +1,5 @@
 import { compileKernel, createRefiner, createSamples } from '../core/kernel'
+import type { Complex } from '../core/complex'
 import type { IterationSettings, Kernel, Samples } from '../core/kernel'
 import type { Node } from '../core/ast'
 import { matchRadius, RootTable } from '../core/roots'
@@ -37,12 +38,38 @@ export interface TileReply {
   /** Index into this worker's own list of roots, or UNSETTLED. */
   readonly index: Uint16Array<ArrayBuffer>
   readonly iterations: Uint16Array<ArrayBuffer>
+  readonly fraction: Uint8Array<ArrayBuffer>
   /** Roots this worker found since its last reply, as re, im pairs. */
   readonly newRoots: number[]
   readonly milliseconds: number
 }
 
 export interface TileFailure { readonly error: string }
+
+const REFERENCE_SIZE = { width: 64, height: 64 }
+const REFERENCE_VIEW: View = { center: { re: 0, im: 0 }, width: 15 }
+
+/**
+ * Roots found from a fixed coarse grid around 0. Numbering these first means that a function's colors
+ * don't depend on where someone looked before, so a shared link shows the same picture.
+ */
+export function referenceRoots ({ key, fn, settings }: Computation): readonly Complex[] {
+  if (settings.stopOn === 'escape') return []
+  const { newRoots } = createTileHandler()({
+    job: 0,
+    generation: 0,
+    // this runs on the page itself, so keep slow settings from holding it up
+    computation: { key, fn, settings: { ...settings, maxIterations: Math.min(settings.maxIterations, 100) } },
+    view: REFERENCE_VIEW,
+    size: REFERENCE_SIZE,
+    step: 1,
+    top: 0,
+    rows: REFERENCE_SIZE.height
+  })
+  const roots: Complex[] = []
+  for (let i = 0; i < newRoots.length; i += 2) roots.push({ re: newRoots[i] as number, im: newRoots[i + 1] as number })
+  return roots
+}
 
 export const gridSize = (size: Size, step: number): Size =>
   ({ width: Math.ceil(size.width / step), height: Math.ceil(size.height / step) })
@@ -83,7 +110,11 @@ export function createTileHandler (): (request: TileRequest) => TileReply {
     const newRoots = table.roots.slice(reported).flatMap((root) => [root.re, root.im])
     reported = table.roots.length
     return {
-      index, iterations: samples.iterations.slice(0, length), newRoots, milliseconds: performance.now() - start
+      index,
+      iterations: samples.iterations.slice(0, length),
+      fraction: samples.fraction.slice(0, length),
+      newRoots,
+      milliseconds: performance.now() - start
     }
   }
 }

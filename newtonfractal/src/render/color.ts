@@ -14,32 +14,68 @@ const highContrast: readonly Rgb[] = [
   [127, 24, 13], [147, 170, 0], [89, 51, 21], [241, 58, 19], [35, 44, 22]
 ]
 
-/** Hands out a color for each root, and remembers it. */
+/**
+ * Okabe and Ito's colors, chosen to stay distinct with the common forms of color blindness.
+ * https://jfly.uni-koeln.de/color/
+ */
+const colorBlindSafe: readonly Rgb[] = [
+  [0, 114, 178], [230, 159, 0], [0, 158, 115], [204, 121, 167], [86, 180, 233], [213, 94, 0], [240, 228, 66]
+]
+
+const pastel: readonly Rgb[] = [
+  [141, 211, 199], [251, 128, 114], [190, 186, 218], [253, 180, 98], [128, 177, 211], [179, 222, 105],
+  [252, 205, 229], [255, 255, 179], [188, 128, 189], [204, 235, 197]
+]
+
+const fixedColors = { contrast: highContrast, safe: colorBlindSafe, pastel, spectrum: [], random: [] }
+export type PaletteName = keyof typeof fixedColors
+
+const isPaletteName = (name: string): name is PaletteName => Object.hasOwn(fixedColors, name)
+export const parsePalette = (name: string): PaletteName => isPaletteName(name) ? name : 'contrast'
+
+function fromHue (hue: number, saturation: number, lightness: number): Rgb {
+  const channel = (n: number): number => {
+    const k = (n + hue * 12) % 12
+    const spread = saturation * Math.min(lightness, 1 - lightness)
+    return Math.round(255 * (lightness - spread * Math.max(-1, Math.min(k - 3, 9 - k, 1))))
+  }
+  return [channel(0), channel(8), channel(4)]
+}
+
+/** A well-mixed number in [0, 1) for each pair of whole numbers (the splitmix32 finalizer). */
+function noise (seed: number, n: number): number {
+  let x = (seed + Math.imul(n + 1, 0x9e3779b9)) | 0
+  x = Math.imul(x ^ (x >>> 16), 0x21f0aaad)
+  x = Math.imul(x ^ (x >>> 15), 0x735a2d97)
+  return ((x ^ (x >>> 15)) >>> 0) / 2 ** 32
+}
+
+/** Gives each root a color that depends only on the palette, the seed and the root's number. */
 export class Palette {
-  private colors: Rgb[] = []
+  private readonly colors: Rgb[] = []
 
-  private fixed = true
-
-  constructor (private readonly random: () => number = Math.random) {}
+  constructor (readonly name: PaletteName, readonly seed: number) {}
 
   colorOf (root: number): Rgb {
-    while (this.colors.length <= root) {
-      const next = this.fixed ? highContrast[this.colors.length] : undefined
-      this.colors.push(next ?? this.randomColor())
-    }
+    while (this.colors.length <= root) this.colors.push(this.make(this.colors.length))
     return this.colors[root] as Rgb
   }
 
-  /** Starts over, using high contrast colors first if `fixed`. */
-  reset (fixed: boolean): void {
-    this.fixed = fixed
-    this.colors = []
+  private make (n: number): Rgb {
+    if (this.name === 'random') {
+      const channel = (k: number): number => Math.floor(noise(this.seed, 3 * n + k) * 256)
+      return [channel(0), channel(1), channel(2)]
+    }
+    // steps of the golden ratio keep hues apart however many roots there are
+    return fixedColors[this.name][n] ?? fromHue((n * 0.618034) % 1, 0.7, 0.55)
   }
+}
 
-  private randomColor (): Rgb {
-    const channel = (): number => Math.floor(this.random() * 256)
-    return [channel(), channel(), channel()]
-  }
+export interface Coloring {
+  readonly scheme: ColorScheme
+  readonly palette: Palette
+  /** Shade continuously instead of in steps of one iteration. */
+  readonly smooth: boolean
 }
 
 /** Whether a neighbor of this point ended up somewhere else. */
@@ -54,7 +90,7 @@ export function onBoundary ({ size: { width, height }, index }: Frame, x: number
 
 /** Writes RGBA pixels for a band of rows. */
 export function colorRows (
-  frame: Frame, top: number, rows: number, scheme: ColorScheme, palette: Palette, maxIterations: number,
+  frame: Frame, top: number, rows: number, { scheme, palette, smooth }: Coloring, maxIterations: number,
   out: Uint8ClampedArray
 ): void {
   const { width } = frame.size
@@ -70,7 +106,8 @@ export function colorRows (
         const black = (scheme === 'boundary' && root === UNSETTLED) || onBoundary(frame, x, y)
         r = g = b = black ? 0 : 255
       } else if (root < PENDING) {
-        const shade = 1 - (frame.iterations[at] as number) / maxIterations
+        const back = smooth ? 1 - (frame.fraction[at] as number) / 255 : 0
+        const shade = 1 - ((frame.iterations[at] as number) - back) / maxIterations
         if (scheme === 'grayscale') {
           r = g = b = 255 * shade
         } else {

@@ -1,7 +1,8 @@
+import type { Complex } from '../core/complex'
 import { pixelToPlane, planeToPixel, unitsPerPixel } from '../core/view'
 import type { Size, View } from '../core/view'
 import { colorRows, Palette } from '../render/color'
-import type { ColorScheme } from '../render/color'
+import type { Coloring } from '../render/color'
 import { fractalDimension } from '../render/dimension'
 import type { DimensionEstimate } from '../render/dimension'
 import { Engine } from '../render/engine'
@@ -14,12 +15,16 @@ export interface CanvasListener {
   onError: (message: string) => void
 }
 
-interface Shown { readonly computation: Computation, readonly view: View, readonly size: Size }
+export interface Display extends Coloring {
+  /** Draw a ring around each root. */
+  readonly markRoots: boolean
+}
+
+/** One image and everything needed to draw it again at another size. */
+export interface Shown { readonly computation: Computation, readonly view: View, readonly size: Size }
 
 /** Draws renders to a canvas, reusing what is already on screen while a new view is computed. */
 export class FractalCanvas {
-  private readonly palette = new Palette()
-  private fixedColors = true
   private readonly context: CanvasRenderingContext2D
   /** The last finished image, and a copy of whatever was on screen before the current render. */
   private readonly finished = document.createElement('canvas')
@@ -29,11 +34,13 @@ export class FractalCanvas {
   private shown: Shown | null = null
   private painted = false
   private frame: Frame | null = null
-  private scheme: ColorScheme = 'color'
+  private display: Display = { scheme: 'color', palette: new Palette('contrast', 0), smooth: false, markRoots: false }
   private readonly engine: Engine
 
   constructor (
-    readonly canvas: HTMLCanvasElement,
+    private readonly canvas: HTMLCanvasElement,
+    /** Drawn over the image, so that markers never end up in the pixels being reused. */
+    private readonly markers: HTMLCanvasElement,
     createWorker: () => WorkerLike,
     workers: number,
     private readonly listener: CanvasListener
@@ -55,10 +62,7 @@ export class FractalCanvas {
     this.shown = { computation, view, size }
     this.frame = null
     const sameImage = before?.computation.key === computation.key
-    if (!sameImage) {
-      this.finishedAs = null
-      this.palette.reset(this.fixedColors)
-    }
+    if (!sameImage) this.finishedAs = null
     if (this.painted && before !== null) {
       copy(this.canvas, this.previous)
       this.resize(size)
@@ -69,18 +73,29 @@ export class FractalCanvas {
       this.resize(size)
     }
     this.engine.render(computation, view, size)
+    this.drawMarkers()
   }
 
-  setScheme (scheme: ColorScheme): void {
-    this.scheme = scheme
-    this.recolor()
+  setDisplay (display: Display): void {
+    const { scheme, palette, smooth } = this.display
+    const recolor = scheme !== display.scheme || smooth !== display.smooth ||
+      palette.name !== display.palette.name || palette.seed !== display.palette.seed
+    this.display = display
+    if (recolor) this.recolor()
+    this.drawMarkers()
   }
 
-  /** Assigns new colors: high contrast ones where possible, or all random. */
-  setFixedColors (fixed: boolean): void {
-    this.fixedColors = fixed
-    this.palette.reset(fixed)
-    this.recolor()
+  /** The image being shown, with the roots found so far, or null before the first one. */
+  get snapshot (): (Shown & { readonly display: Display, readonly roots: readonly Complex[] }) | null {
+    return this.shown === null ? null : { ...this.shown, display: this.display, roots: [...this.engine.roots] }
+  }
+
+  /** The image with its markers, as a new canvas. */
+  compose (): HTMLCanvasElement {
+    const canvas = document.createElement('canvas')
+    copy(this.canvas, canvas)
+    contextOf(canvas).drawImage(this.markers, 0, 0)
+    return canvas
   }
 
   dimension (): DimensionEstimate | null {
@@ -130,7 +145,7 @@ export class FractalCanvas {
   private colorBand (frame: Frame, top: number, rows: number): ImageData {
     const image = new ImageData(frame.size.width, rows)
     const { maxIterations } = (this.shown as Shown).computation.settings
-    colorRows(frame, top, rows, this.scheme, this.palette, maxIterations, image.data)
+    colorRows(frame, top, rows, this.display, maxIterations, image.data)
     return image
   }
 
@@ -141,9 +156,18 @@ export class FractalCanvas {
   private finish (frame: Frame, stats: RenderStats): void {
     this.frame = frame
     // boundary pixels depend on neighbors that may have been in a later tile
-    if (this.scheme === 'boundary' || this.scheme === 'pureBoundary') this.drawRows(frame, 0, frame.size.height)
+    if (isBoundary(this.display)) this.drawRows(frame, 0, frame.size.height)
     this.keepFinished()
+    this.drawMarkers()
     this.listener.onDone(stats)
+  }
+
+  private drawMarkers (): void {
+    if (this.shown === null) return
+    const { size } = this.shown
+    this.markers.width = size.width
+    this.markers.height = size.height
+    if (this.display.markRoots) markRoots(contextOf(this.markers), this.shown, this.engine.roots)
   }
 
   private keepFinished (): void {
@@ -152,7 +176,30 @@ export class FractalCanvas {
   }
 }
 
-function contextOf (canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+export const isBoundary = ({ scheme }: Coloring): boolean => scheme === 'boundary' || scheme === 'pureBoundary'
+
+/** Rings the roots in view. Quaternion planes and escape coloring don't have root positions to mark. */
+export function markRoots (
+  context: CanvasRenderingContext2D, { computation, view, size }: Shown, roots: readonly Complex[]
+): void {
+  const { settings } = computation
+  if (settings.stopOn === 'escape' || settings.quaternion.c !== 0 || settings.quaternion.d !== 0) return
+  const radius = Math.max(4, Math.min(size.width, size.height) / 120)
+  for (const root of roots) {
+    const { x, y } = planeToPixel(view, size, root)
+    if (x < -radius || y < -radius || x > size.width + radius || y > size.height + radius) continue
+    context.beginPath()
+    context.arc(x, y, radius, 0, 2 * Math.PI)
+    context.lineWidth = radius * 0.9
+    context.strokeStyle = '#000'
+    context.stroke()
+    context.lineWidth = radius * 0.4
+    context.strokeStyle = '#fff'
+    context.stroke()
+  }
+}
+
+export function contextOf (canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const context = canvas.getContext('2d')
   if (context === null) throw new Error('This browser could not create a canvas')
   return context

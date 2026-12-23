@@ -22,6 +22,12 @@ const image = async (page: Page): Promise<{ colors: number, print: string }> => 
     return { colors: new Set(seen).size, print: seen.join(' ') }
   })
 }
+const markerPixels = async (page: Page): Promise<number> =>
+  await page.locator('#markers').evaluate((node) => {
+    const canvas = node as HTMLCanvasElement
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    return data.reduce((sum, value, i) => sum + Number(i % 4 === 3 && value > 0), 0)
+  })
 const openSettings = async (page: Page): Promise<void> => {
   const toggle = page.locator('#panelToggle')
   if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
@@ -77,9 +83,11 @@ test('every setting can be reached and changes the image', async ({ page }) => {
   await change(async () => await page.selectOption('#colorScheme', 'grayscale'))
   await change(async () => await page.selectOption('#colorScheme', 'boundary'))
   await change(async () => await page.selectOption('#colorScheme', 'color'))
-  await change(async () => { await page.click('#rerollColors') })
-  await expect(page.locator('#fixedColors')).not.toBeChecked()
-  await change(async () => { await page.check('#fixedColors') })
+  await change(async () => { await page.click('#newColors') })
+  await expect(page.locator('#palette')).toHaveValue('random')
+  await change(async () => { await page.click('#newColors') })
+  await change(async () => await page.selectOption('#palette', 'safe'))
+  await change(async () => { await page.check('#smooth') })
   await change(async () => { await page.fill('#center', '1-i') })
   await change(async () => { await page.fill('#width', '6') })
   await change(async () => { await page.fill('#iterations', '20') })
@@ -202,4 +210,87 @@ test('the phone sheet opens over the canvas and fits the screen', async ({ page 
   for (const control of await page.locator('#settings :is(input[type=text], select, button, summary, .check)').all()) {
     if (await control.isVisible()) expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44)
   }
+})
+
+test('a link restores exactly what was shared', async ({ page, context }) => {
+  await openSettings(page)
+  await page.fill('#function', 'z^4-1')
+  await page.selectOption('#palette', 'pastel')
+  await page.check('#markRoots')
+  await page.click('#zoomIn')
+  await expect(page).toHaveURL(/#f=z%5E4-1&w=7\.5&palette=pastel&roots=1$/)
+  const shared = await image(page)
+  expect(await markerPixels(page)).toBeGreaterThan(0)
+
+  const other = await context.newPage()
+  await other.goto(page.url())
+  expect((await image(other)).print).toBe(shared.print)
+  await expect(other.locator('#function')).toHaveValue('z^4-1')
+  await expect(other.locator('#markRoots')).toBeChecked()
+})
+
+test('a broken link explains itself over a working image', async ({ page }) => {
+  await page.goto('about:blank')
+  await page.goto('fractal.html#f=z^3-&w=5')
+  await expect(page.locator('#functionError')).toContainText('incomplete')
+  expect((await image(page)).colors).toBeGreaterThan(10)
+})
+
+test('examples, undo, redo and reset', async ({ page }) => {
+  await openSettings(page)
+  await page.selectOption('#palette', 'safe')
+  await page.getByRole('button', { name: 'Five petals' }).click()
+  await expect(page.locator('#function')).toHaveValue('z^5-1')
+  await expect(page.locator('#palette')).toHaveValue('safe')
+  await expect(page.locator('#status')).toContainText('5 roots')
+  await expect(page).toHaveURL(/z%5E5-1/)
+  await page.click('#resetButton')
+  await expect(page.locator('#function')).toHaveValue('z^3-1')
+  // the phone sheet covers the lower zoom buttons
+  if (isPhone(page)) await page.click('#panelToggle')
+  await page.click('#undo')
+  await expect(page.locator('#function')).toHaveValue('z^5-1')
+  await expect(page.locator('#width')).toHaveValue('3')
+  await page.click('#redo')
+  await expect(page.locator('#function')).toHaveValue('z^3-1')
+  await expect(page.locator('#redo')).toBeDisabled()
+  await ready(page)
+})
+
+test('saves a large PNG in the same colors, and can cancel it', async ({ page }) => {
+  await openSettings(page)
+  await page.selectOption('#palette', 'random')
+  await ready(page)
+  const download = page.waitForEvent('download')
+  await page.click('#saveLarge')
+  const path = await (await download).path()
+  const { readFile } = await import('node:fs/promises')
+  const png = (await readFile(path)).toString('base64')
+  const compared = await page.locator('#canvas').evaluate(async (node, data) => {
+    const picture = new Image()
+    picture.src = `data:image/png;base64,${data}`
+    await picture.decode()
+    const screen = node as HTMLCanvasElement
+    const small = document.createElement('canvas')
+    small.width = screen.width
+    small.height = screen.height
+    small.getContext('2d')!.drawImage(picture, 0, 0, small.width, small.height)
+    const read = (c: HTMLCanvasElement): Uint8ClampedArray =>
+      c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+    const [a, b] = [read(screen), read(small)]
+    let same = 0
+    for (let i = 0; i < a.length; i += 4) {
+      if (Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!) < 24) same++
+    }
+    return { longest: Math.max(picture.naturalWidth, picture.naturalHeight), same: same / (a.length / 4) }
+  }, png)
+  expect(compared.longest).toBe(4096)
+  expect(compared.same).toBeGreaterThan(0.85)
+
+  await page.fill('#iterations', '5000')
+  await page.fill('#function', 'e^z')
+  await page.click('#saveLarge')
+  await expect(page.locator('#saveLarge')).toHaveText('Cancel')
+  await page.click('#saveLarge')
+  await expect(page.locator('#saveLarge')).toHaveText('Save large PNG')
 })
