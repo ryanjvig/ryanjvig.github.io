@@ -1,0 +1,22 @@
+{
+  "name": "newton-fractal-visualizer",
+  "private": true,
+  "description": "Build and test tooling for the Newton fractal visualizer. The rest of the site has no build step.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build": "esbuild newtonfractal/src/core/index.ts --bundle --minify --format=esm --target=es2022 --legal-comments=none --outfile=newtonfractal/dist/core.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
